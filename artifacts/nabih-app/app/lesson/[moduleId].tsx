@@ -110,7 +110,11 @@ export default function LessonScreen() {
   }
   if (lockState === 'locked') {
     return (
-      <View style={[styles.completeWrap, { backgroundColor: theme.background, paddingTop: insets.top + 20, paddingBottom: insets.bottom + 40 }]}>
+      <ScrollView
+        style={styles.container}
+        contentContainerStyle={[styles.completeScroll, { backgroundColor: theme.background, paddingTop: insets.top + 20, paddingBottom: insets.bottom + 40 }]}
+        showsVerticalScrollIndicator={false}
+      >
         <Text style={{ fontSize: 64 }}>🔒</Text>
         <Text style={[styles.completeTitle, { color: theme.text, fontSize: 26 }]}>{module.titleAr} مقفل</Text>
         <Text style={[styles.completeSub, { color: theme.textSecondary }]}>
@@ -121,7 +125,7 @@ export default function LessonScreen() {
         <Pressable style={[styles.nextBtn, { backgroundColor: theme.primary }]} onPress={() => router.back()}>
           <Text style={styles.nextBtnText}>العودة</Text>
         </Pressable>
-      </View>
+      </ScrollView>
     );
   }
 
@@ -756,7 +760,11 @@ function CompleteStage({
   }, [module]);
 
   return (
-    <View style={[styles.completeWrap, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 40 }]}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={[styles.completeScroll, { paddingTop: insets.top + 20, paddingBottom: insets.bottom + 40 }]}
+      showsVerticalScrollIndicator={false}
+    >
       <Text style={{ fontSize: 64 }}>{wasAlreadyCompleted ? '👏' : '🎉'}</Text>
       <Text style={[styles.completeTitle, { color: theme.text }]}>
         {wasAlreadyCompleted ? 'أحسنت في المراجعة!' : 'أحسنت!'}
@@ -785,7 +793,7 @@ function CompleteStage({
       <Pressable style={styles.secondaryBtn} onPress={() => router.back()}>
         <Text style={{ color: theme.textSecondary, fontFamily: 'Inter_500Medium' }}>العودة للرئيسية</Text>
       </Pressable>
-    </View>
+    </ScrollView>
   );
 }
 
@@ -840,6 +848,7 @@ const styles = StyleSheet.create({
   secondaryBtn: { paddingVertical: 12, alignItems: 'center' },
   errorText: { textAlign: 'center', marginTop: 100, fontSize: 16 },
   completeWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, gap: 16 },
+  completeScroll: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, gap: 16 },
   completeTitle: { fontSize: 36, fontFamily: 'Inter_700Bold' },
   completeSub: { fontSize: 16, fontFamily: 'Inter_400Regular', textAlign: 'center', lineHeight: 26 },
   completeWords: {
