@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import {
-  View, Text, StyleSheet, Pressable, Animated, useColorScheme,
+  View, Text, StyleSheet, Pressable, Animated, ScrollView, useColorScheme,
 } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -42,8 +42,12 @@ export default function PlanReadyScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
-      <View style={[styles.content, { paddingTop: insets.top + 40, paddingBottom: insets.bottom + 40 }]}>
-
+      {/* Scrollable content: on short screens it scrolls instead of pushing the button off-screen */}
+      <ScrollView
+        style={styles.flex}
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + 40 }]}
+        showsVerticalScrollIndicator={false}
+      >
         {/* Check animation */}
         <Animated.View style={[styles.checkWrap, { transform: [{ scale: checkAnim }] }]}>
           <View style={[styles.checkCircle, { backgroundColor: theme.primarySoft }]}>
@@ -68,7 +72,7 @@ export default function PlanReadyScreen() {
               { icon: '🗓️', title: 'يُفتح درس جديد كل 7 أيام استخدام', sub: 'تُحتسب فقط الأيام التي تفتح فيها التطبيق' },
               { icon: '🎯', title: 'تعلّم وتدرّب واكتب', sub: 'أربع مراحل قصيرة لكل درس' },
               { icon: '🔁', title: 'مراجعة ذكية متباعدة', sub: 'تعود لكل كلمة في الوقت الأمثل لتثبيتها' },
-            ].map((item, index) => (
+            ].map((item) => (
               <View key={item.title} style={styles.planRow}>
                 <View style={[styles.planDot, { backgroundColor: theme.primary }]}>
                   <Text style={styles.planDotText}>{item.icon}</Text>
@@ -90,29 +94,30 @@ export default function PlanReadyScreen() {
             </Text>
           </View>
         </Animated.View>
+      </ScrollView>
 
-        {/* Start button */}
-        <Animated.View style={[styles.btnWrap, { opacity: fadeAnim }]}>
-          <Pressable
-            style={({ pressed }) => [
-              styles.startBtn,
-              { backgroundColor: theme.primary, opacity: pressed ? 0.9 : 1 },
-            ]}
-            onPress={handleStart}
-          >
-            <Text style={styles.startBtnText}>ابدأ مع نبيه ✨</Text>
-          </Pressable>
-        </Animated.View>
-      </View>
+      {/* Start button: pinned above the system navigation bar so it is always fully visible */}
+      <Animated.View style={[styles.btnWrap, { opacity: fadeAnim, paddingBottom: insets.bottom + 40 }]}>
+        <Pressable
+          style={({ pressed }) => [
+            styles.startBtn,
+            { backgroundColor: theme.primary, opacity: pressed ? 0.9 : 1 },
+          ]}
+          onPress={handleStart}
+        >
+          <Text style={styles.startBtnText}>ابدأ مع نبيه ✨</Text>
+        </Pressable>
+      </Animated.View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  flex: { flex: 1 },
   content: {
-    flex: 1, paddingHorizontal: 24, alignItems: 'center',
-    justifyContent: 'space-between',
+    flexGrow: 1, paddingHorizontal: 24, paddingBottom: 24,
+    alignItems: 'center', justifyContent: 'center',
   },
   checkWrap: { alignItems: 'center', marginTop: 20 },
   checkCircle: {
@@ -144,7 +149,7 @@ const styles = StyleSheet.create({
     padding: 14, borderRadius: colors.radius,
   },
   tipText: { fontSize: 13, fontFamily: 'Inter_400Regular', flex: 1, lineHeight: 20, textAlign: 'right' },
-  btnWrap: { width: '100%' },
+  btnWrap: { width: '100%', paddingHorizontal: 24, paddingTop: 16 },
   startBtn: {
     paddingVertical: 18, borderRadius: colors.radius,
     alignItems: 'center', justifyContent: 'center',
