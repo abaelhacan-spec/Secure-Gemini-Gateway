@@ -186,7 +186,9 @@ export default function ConversationScreen() {
         {
           backgroundColor: theme.surface,
           borderTopColor: theme.border,
-          paddingBottom: insets.bottom + 8,
+          // iOS: tab bar floats over the screen (60pt + home indicator) → clear it.
+          // Android: tab bar sits above this screen, so only a small gap is needed.
+          paddingBottom: Platform.OS === 'ios' ? insets.bottom + 60 + 8 : 8,
         },
       ]}>
         <Pressable
