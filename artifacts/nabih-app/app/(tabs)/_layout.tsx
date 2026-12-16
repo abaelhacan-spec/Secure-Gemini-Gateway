@@ -6,6 +6,7 @@ import { isLiquidGlassAvailable } from 'expo-glass-effect';
 import { Tabs } from 'expo-router';
 import { Icon, Label, NativeTabs } from 'expo-router/unstable-native-tabs';
 import { SymbolView } from 'expo-symbols';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import colors from '@/constants/colors';
 
 function NativeTabLayout() {
@@ -36,6 +37,7 @@ function ClassicTabLayout() {
   const isDark = colorScheme === 'dark';
   const theme = isDark ? colors.dark : colors.light;
   const isIOS = Platform.OS === 'ios';
+  const insets = useSafeAreaInsets();
   const isWeb = Platform.OS === 'web';
 
   return (
@@ -45,12 +47,15 @@ function ClassicTabLayout() {
         tabBarActiveTintColor: theme.primary,
         tabBarInactiveTintColor: theme.muted,
         tabBarStyle: {
-          position: 'absolute',
+          // iOS keeps the floating blur bar; Android uses a normal bar so screens
+          // (e.g. the chat input) are laid out above it instead of under it.
+          position: isIOS ? 'absolute' : 'relative',
           backgroundColor: isIOS ? 'transparent' : theme.surface,
           borderTopWidth: 1,
           borderTopColor: theme.border,
           elevation: 0,
-          height: isWeb ? 84 : 60,
+          // Include the bottom safe area (gesture / navigation bar) so icons aren't squeezed.
+          height: isWeb ? 84 : 60 + insets.bottom,
         },
         tabBarLabelStyle: {
           fontSize: 11,
