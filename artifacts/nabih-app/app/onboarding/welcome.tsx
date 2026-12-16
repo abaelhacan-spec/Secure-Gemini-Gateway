@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import {
-  View, Text, StyleSheet, Pressable, Animated, Dimensions, useColorScheme,
+  View, Text, StyleSheet, Pressable, Animated, Dimensions, ScrollView, useColorScheme,
 } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -32,7 +32,12 @@ export default function WelcomeScreen() {
       <View style={[styles.circle1, { backgroundColor: 'rgba(255,255,255,0.06)' }]} />
       <View style={[styles.circle2, { backgroundColor: 'rgba(255,255,255,0.04)' }]} />
 
-      <View style={[styles.content, { paddingTop: insets.top + 40, paddingBottom: insets.bottom + 40 }]}>
+      {/* Scrollable content: small screens scroll instead of clipping */}
+      <ScrollView
+        style={styles.flex}
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + 40 }]}
+        showsVerticalScrollIndicator={false}
+      >
         {/* Avatar */}
         <Animated.View style={[styles.avatarWrap, { transform: [{ scale: avatarAnim }] }]}>
           <View style={[styles.avatar, { backgroundColor: 'rgba(255,255,255,0.15)' }]}>
@@ -58,27 +63,28 @@ export default function WelcomeScreen() {
             "هذا التطبيق يعرفني، يتذكرني،{'\n'}ويتابعني كل يوم."
           </Text>
         </Animated.View>
+      </ScrollView>
 
-        {/* CTA */}
-        <Animated.View style={[styles.ctaWrap, { opacity: fadeAnim }]}>
-          <Pressable
-            style={({ pressed }) => [
-              styles.button,
-              { backgroundColor: '#FFFFFF', opacity: pressed ? 0.9 : 1 },
-            ]}
-            onPress={() => router.push('/onboarding/goal')}
-          >
-            <Text style={[styles.buttonText, { color: theme.primary }]}>ابدأ رحلتك</Text>
-            <Feather name="arrow-left" size={20} color={theme.primary} />
-          </Pressable>
-        </Animated.View>
-      </View>
+      {/* CTA: pinned above the system navigation bar so it is always fully visible */}
+      <Animated.View style={[styles.ctaWrap, { opacity: fadeAnim, paddingBottom: insets.bottom + 40 }]}>
+        <Pressable
+          style={({ pressed }) => [
+            styles.button,
+            { backgroundColor: '#FFFFFF', opacity: pressed ? 0.9 : 1 },
+          ]}
+          onPress={() => router.push('/onboarding/goal')}
+        >
+          <Text style={[styles.buttonText, { color: theme.primary }]}>ابدأ رحلتك</Text>
+          <Feather name="arrow-left" size={20} color={theme.primary} />
+        </Pressable>
+      </Animated.View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  flex: { flex: 1 },
   circle1: {
     position: 'absolute', width: height * 0.7, height: height * 0.7,
     borderRadius: height * 0.35, top: -height * 0.25, right: -height * 0.2,
@@ -88,7 +94,8 @@ const styles = StyleSheet.create({
     borderRadius: height * 0.25, bottom: -height * 0.1, left: -height * 0.15,
   },
   content: {
-    flex: 1, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 32,
+    flexGrow: 1, alignItems: 'center', justifyContent: 'center',
+    paddingHorizontal: 32, paddingBottom: 24,
   },
   avatarWrap: { alignItems: 'center', marginTop: 20 },
   avatar: {
@@ -108,7 +115,7 @@ const styles = StyleSheet.create({
     fontSize: 14, textAlign: 'center', marginTop: 20,
     fontFamily: 'Inter_400Regular', fontStyle: 'italic',
   },
-  ctaWrap: { width: '100%' },
+  ctaWrap: { width: '100%', paddingHorizontal: 32, paddingTop: 16 },
   button: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     gap: 10, paddingVertical: 18, borderRadius: colors.radius,
