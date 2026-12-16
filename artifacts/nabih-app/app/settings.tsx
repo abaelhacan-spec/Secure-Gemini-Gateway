@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, TextInput, Pressable, useColorScheme,
-  KeyboardAvoidingView, Platform, Linking, Alert,
+  KeyboardAvoidingView, Platform, Linking, Alert, ScrollView,
 } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -70,7 +70,12 @@ export default function SettingsScreen() {
         <View style={{ width: 40 }} />
       </View>
 
-      <View style={styles.content}>
+      <ScrollView
+        style={styles.flex}
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 24 }]}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
         <Text style={[styles.sectionTitle, { color: theme.text }]}>مفتاح Gemini API</Text>
         <Text style={[styles.sectionDesc, { color: theme.textSecondary }]}>
           يستخدم نبيه مفتاحك الخاص للتواصل مباشرة مع Gemini من هاتفك. لا يمر أي طلب عبر أي خادم وسيط، والمفتاح يُحفظ بشكل مشفّر على جهازك فقط.
@@ -115,13 +120,14 @@ export default function SettingsScreen() {
             احصل على مفتاح مجاني من Google AI Studio
           </Text>
         </Pressable>
-      </View>
+      </ScrollView>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  flex: { flex: 1 },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
