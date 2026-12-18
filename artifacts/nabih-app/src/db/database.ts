@@ -254,6 +254,8 @@ export interface CachedWordExplanation {
   arabicTranslation: string;
   pronunciation: string;
   examples: string[];
+  /** Arabic translation of each example, same order. Absent on older rows. */
+  exampleTranslations?: string[];
   tip: string | null;
 }
 
@@ -265,7 +267,7 @@ export async function saveWordExplanation(
   wordId: string,
   data: {
     definition: string; arabicTranslation: string; examples: string[];
-    pronunciation?: string; tip?: string | null;
+    pronunciation?: string; tip?: string | null; exampleTranslations?: string[];
   }
 ): Promise<void> {
   const db = getDb();
@@ -274,6 +276,9 @@ export async function saveWordExplanation(
     arabicTranslation: data.arabicTranslation,
     pronunciation: data.pronunciation ?? '',
     examples: data.examples,
+    ...(data.exampleTranslations && data.exampleTranslations.length > 0
+      ? { exampleTranslations: data.exampleTranslations }
+      : {}),
     tip: data.tip ?? null,
   };
   await db.runAsync(
