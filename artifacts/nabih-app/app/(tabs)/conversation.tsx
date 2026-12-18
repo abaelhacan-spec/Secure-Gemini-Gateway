@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import colors from '@/constants/colors';
+import { SpeakButton } from '@/components/SpeakButton';
 import { useApp } from '@/src/context/AppContext';
 import {
   getConversationHistory, addConversationMessage,
@@ -174,6 +175,9 @@ export default function ConversationScreen() {
                 ]}>
                   {item.content}
                 </Text>
+                {isAI && !item.content.startsWith('⚠️') && (
+                  <SpeakButton text={item.content} id={`msg-${item.id}`} style={styles.speakInBubble} />
+                )}
               </View>
             </View>
           );
@@ -244,6 +248,7 @@ const styles = StyleSheet.create({
   bubbleAI: { borderWidth: 1, borderBottomLeftRadius: 4 },
   bubbleUser: { borderBottomRightRadius: 4 },
   bubbleText: { fontSize: 15, fontFamily: 'Inter_400Regular', lineHeight: 22 },
+  speakInBubble: { alignSelf: 'flex-start', marginTop: 6 },
   thinkingBubble: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     alignSelf: 'flex-start', marginLeft: 52, marginBottom: 12,
