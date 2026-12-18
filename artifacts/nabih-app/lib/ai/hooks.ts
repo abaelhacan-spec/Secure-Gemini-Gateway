@@ -10,6 +10,7 @@ import type {
   ConversationMessage,
   SentenceCorrectResult,
   WordExplainResult,
+  TranslateExamplesResult,
   ConversationTurnResult,
   JournalReportResult,
   GrammarDetectResult,
@@ -28,6 +29,13 @@ export function useAiWordExplain() {
   return useMutation({
     mutationFn: async ({ data }: { data: { word: string; userMemory: UserMemorySnapshot } }): Promise<WordExplainResult> =>
       gateway.explainWord(data.word, data.userMemory),
+  });
+}
+
+export function useAiTranslateExamples() {
+  return useMutation({
+    mutationFn: async ({ data }: { data: { sentences: string[] } }): Promise<TranslateExamplesResult> =>
+      gateway.translateExamples(data.sentences),
   });
 }
 
