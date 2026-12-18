@@ -9,6 +9,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import colors from '@/constants/colors';
+import { SpeakButton } from '@/components/SpeakButton';
 import { getModuleById, type SeedWord, type Module } from '@/src/db/seed';
 import {
   getModuleByLessonId, lessonNumberFromId, isLessonUnlocked,
@@ -281,7 +282,10 @@ function LearnStage({
         <Animated.View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }, phase === 'word' ? {} : flipStyle]}>
           {phase === 'word' ? (
             <View style={styles.cardFront}>
-              <Text style={[styles.wordText, { color: theme.text }]}>{currentWord?.word}</Text>
+              <View style={styles.wordTitleRow}>
+                <Text style={[styles.wordText, { color: theme.text }]}>{currentWord?.word}</Text>
+                <SpeakButton text={currentWord?.word} id={`word-${currentWord?.id}`} size={18} />
+              </View>
               <Text style={[styles.tapHint, { color: theme.muted }]}>اضغط لرؤية المعنى</Text>
               <View style={[styles.tapIcon, { borderColor: theme.border }]}>
                 <Feather name="eye" size={20} color={theme.primary} />
@@ -293,7 +297,10 @@ function LearnStage({
                 <ActivityIndicator size="large" color={theme.primary} />
               ) : explanation ? (
                 <>
-                  <Text style={[styles.wordBack, { color: theme.text }]}>{currentWord?.word}</Text>
+                  <View style={styles.wordTitleRow}>
+                    <Text style={[styles.wordBack, { color: theme.text }]}>{currentWord?.word}</Text>
+                    <SpeakButton text={currentWord?.word} id={`word-${currentWord?.id}`} size={18} />
+                  </View>
                   {!!explanation.pronunciation && (
                     <View style={[styles.pronunciationBadge, { backgroundColor: theme.primarySoft }]}>
                       <Feather name="volume-2" size={14} color={theme.primary} />
@@ -305,6 +312,7 @@ function LearnStage({
                   {explanation.examples.slice(0, 2).map((ex, i) => (
                     <View key={i} style={[styles.exampleRow, { borderLeftColor: theme.primary }]}>
                       <Text style={[styles.exampleText, { color: theme.text }]}>"{ex}"</Text>
+                      <SpeakButton text={ex} id={`ex-${currentWord?.id}-${i}`} />
                     </View>
                   ))}
                   {explanation.tip && (
@@ -822,6 +830,7 @@ const styles = StyleSheet.create({
   },
   cardFront: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 },
   wordText: { fontSize: 44, fontFamily: 'Inter_700Bold', textAlign: 'center' },
+  wordTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
   tapHint: { fontSize: 14, fontFamily: 'Inter_400Regular' },
   tapIcon: {
     width: 44, height: 44, borderRadius: 22, borderWidth: 1,
@@ -836,7 +845,7 @@ const styles = StyleSheet.create({
   pronunciationText: { fontSize: 14, fontFamily: 'Inter_600SemiBold' },
   arabicTrans: { fontSize: 22, fontFamily: 'Inter_600SemiBold', textAlign: 'center' },
   definition: { fontSize: 14, fontFamily: 'Inter_400Regular', textAlign: 'right', lineHeight: 22 },
-  exampleRow: { borderLeftWidth: 3, paddingLeft: 12 },
+  exampleRow: { borderLeftWidth: 3, paddingLeft: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
   exampleText: { fontSize: 14, fontFamily: 'Inter_400Regular', fontStyle: 'italic', lineHeight: 20, flex: 1 },
   tipBox: { padding: 12, borderRadius: colors.radius },
   tipText: { fontSize: 13, fontFamily: 'Inter_500Medium', textAlign: 'right' },
