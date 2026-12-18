@@ -6,6 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import colors from '@/constants/colors';
+import { SpeakButton } from '@/components/SpeakButton';
 import { getWords, type Word } from '@/src/db/database';
 
 const STAGE_LABELS: Record<string, string> = {
@@ -176,6 +177,7 @@ export default function DictionaryScreen() {
                     </Text>
                   </View>
                   <Text style={[styles.wordText, { color: theme.text }]}>{item.word}</Text>
+                  <SpeakButton text={item.word} id={`dict-${item.id}`} />
                 </View>
                 <Text style={[styles.wordAr, { color: theme.textSecondary }]}>
                   {item.arabicTranslation ?? ''}
