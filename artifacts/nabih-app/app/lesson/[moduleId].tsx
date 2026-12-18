@@ -25,7 +25,7 @@ import {
   type PracticeExercise,
 } from '@/src/db/practiceExercises';
 import { useApp } from '@/src/context/AppContext';
-import { useAiWordExplain, useAiSentenceCorrect, useAiExerciseGenerate } from '@/lib/ai/hooks';
+import { useAiWordExplain, useAiSentenceCorrect, useAiExerciseGenerate, useAiTranslateExamples } from '@/lib/ai/hooks';
 
 const { width } = Dimensions.get('window');
 const CARD_WIDTH = width - 48;
@@ -39,6 +39,8 @@ interface Explanation {
   arabicTranslation: string;
   pronunciation: string;
   examples: string[];
+  /** Arabic translation of each example, same order. Missing on older stored words. */
+  exampleTranslations?: string[];
   tip: string | null;
 }
 
@@ -219,6 +221,36 @@ async function ensureWordsInDb(words: SeedWord[], moduleId: string) {
   }
 }
 
+// ─── Example-sentence helpers ─────────────────────────────────────────────────
+
+function cleanStrings(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((v): v is string => typeof v === 'string')
+    .map((v) => v.trim())
+    .filter((v) => v.length > 0);
+}
+
+/** True when every displayed example (max 2) has an Arabic translation. */
+function hasTranslations(exp: Explanation): boolean {
+  const needed = Math.min(2, exp.examples.length);
+  return cleanStrings(exp.exampleTranslations).length >= needed;
+}
+
+/** A regenerated result replaces the stored sentences only if it is usable
+ * (at least 2 real sentences, a definition and a translation) AND actually
+ * different from what the student already has. Otherwise the old ones stay. */
+function isBetterExplanation(next: Explanation, prev: Explanation | null): boolean {
+  if (next.examples.length < 2) return false;
+  if (!next.definition.trim() || !next.arabicTranslation.trim()) return false;
+  if (!prev) return true;
+  const norm = (s: string) => s.trim().toLowerCase();
+  const old = new Set(prev.examples.map(norm));
+  return next.examples.some((e) => !old.has(norm(e)));
+}
+
+const REGEN_FAILED_MSG = 'تعذّر توليد جمل أفضل الآن، أعدنا لك الجمل السابقة ✓';
+
 // ─── Stage 1: Learn ───────────────────────────────────────────────────────────
 
 function LearnStage({
@@ -230,8 +262,10 @@ function LearnStage({
   const [phase, setPhase] = useState<'word' | 'reveal'>('word');
   const [explanation, setExplanation] = useState<Explanation | null>(null);
   const [regenerating, setRegenerating] = useState(false);
+  const [regenNotice, setRegenNotice] = useState<string | null>(null);
   const { buildMemorySnapshot } = useApp();
   const wordMutation = useAiWordExplain();
+  const translateMutation = useAiTranslateExamples();
   const flipAnim = useRef(new Animated.Value(0)).current;
   const currentWord = module.words[currentIndex];
   // Guards against a slow Gemini response landing on a different card
@@ -239,18 +273,54 @@ function LearnStage({
   const activeWordIdRef = useRef<string | undefined>(currentWord?.id);
   activeWordIdRef.current = currentWord?.id;
 
-  /** Calls Gemini for a word and persists the result locally. Returns null on failure. */
-  const generateAndSave = useCallback(async (word: SeedWord): Promise<Explanation | null> => {
+  /** Calls Gemini for a word. Returns null on failure or unusable output.
+   * It does NOT save anything: the caller decides whether the result is
+   * good enough to replace what is stored on the device. */
+  const generateExplanation = useCallback(async (word: SeedWord): Promise<Explanation | null> => {
     try {
       const memory = await buildMemorySnapshot();
       const result = await wordMutation.mutateAsync({ data: { word: word.word, userMemory: memory } });
-      const full: Explanation = { pronunciation: '', tip: null, ...(result as Partial<Explanation>) } as Explanation;
-      await saveWordExplanation(word.id, full);
-      return full;
+      const raw = result as Partial<Explanation>;
+      const examples = cleanStrings(raw.examples);
+      if (examples.length === 0) return null;
+      return {
+        definition: typeof raw.definition === 'string' ? raw.definition : '',
+        arabicTranslation: typeof raw.arabicTranslation === 'string' ? raw.arabicTranslation : '',
+        pronunciation: typeof raw.pronunciation === 'string' ? raw.pronunciation : '',
+        examples,
+        exampleTranslations: cleanStrings(raw.exampleTranslations),
+        tip: typeof raw.tip === 'string' && raw.tip.trim() ? raw.tip : null,
+      };
     } catch {
       return null;
     }
   }, [buildMemorySnapshot, wordMutation]);
+
+  /** Adds Arabic translations to sentences that have none (older stored words,
+   * or a response where Gemini skipped them). The sentences stay unchanged. */
+  const fillTranslations = useCallback(async (wordId: string, base: Explanation) => {
+    try {
+      const shown = base.examples.slice(0, 2);
+      const res = await translateMutation.mutateAsync({ data: { sentences: shown } });
+      const translations = cleanStrings(res?.translations);
+      if (translations.length < shown.length) return;
+
+      // Don't overwrite sentences that were regenerated while we were waiting.
+      const latest = await getCachedWordExplanation(wordId);
+      if (latest && latest.examples[0] !== base.examples[0]) return;
+
+      await saveWordExplanation(wordId, { ...base, exampleTranslations: translations });
+      if (activeWordIdRef.current === wordId) {
+        setExplanation((prev) =>
+          prev && prev.examples[0] === base.examples[0]
+            ? { ...prev, exampleTranslations: translations }
+            : prev
+        );
+      }
+    } catch {
+      // Translation is a bonus: the English sentences are already usable.
+    }
+  }, [translateMutation]);
 
   const fallbackExplanation = (word: SeedWord): Explanation => ({
     definition: word.definition,
@@ -272,27 +342,60 @@ function LearnStage({
     const cached = await getCachedWordExplanation(wordId);
     if (cached) {
       if (activeWordIdRef.current === wordId) setExplanation(cached);
+      // Older stored words have no Arabic translation yet: add it once.
+      if (!hasTranslations(cached)) void fillTranslations(wordId, cached);
       return;
     }
 
     // 2) First time for this word: generate once, then store locally.
-    const generated = await generateAndSave(currentWord);
+    const generated = await generateExplanation(currentWord);
+    if (generated) {
+      try { await saveWordExplanation(wordId, generated); } catch { /* still show it */ }
+    }
     if (activeWordIdRef.current !== wordId) return;
     // Fallback is shown but NOT stored, so the next visit retries Gemini.
     setExplanation(generated ?? fallbackExplanation(currentWord));
-  }, [phase, currentWord, generateAndSave]);
+    if (generated && !hasTranslations(generated)) void fillTranslations(wordId, generated);
+  }, [phase, currentWord, generateExplanation, fillTranslations]);
 
-  /** ↺ — discards the stored sentences and asks Gemini for new ones. */
+  /** ↺ — asks Gemini for new sentences. The stored sentences are replaced
+   * ONLY if the new ones are usable and different; otherwise the previous
+   * sentences stay on screen and on the device. */
   const handleRegenerate = useCallback(async () => {
-    if (!currentWord || regenerating || phase !== 'reveal') return;
+    if (!currentWord || regenerating || phase !== 'reveal' || !explanation) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     const wordId = currentWord.id;
+    const previous = explanation;
+    setRegenNotice(null);
     setRegenerating(true);
-    const generated = await generateAndSave(currentWord);
+
+    const generated = await generateExplanation(currentWord);
+    let finalExp: Explanation = previous;
+    let notice: string | null = REGEN_FAILED_MSG;
+
+    if (generated && isBetterExplanation(generated, previous)) {
+      try {
+        await saveWordExplanation(wordId, generated);
+        finalExp = generated;
+        notice = null;
+      } catch {
+        // Could not store the new ones: keep the old ones everywhere.
+      }
+    }
+
     setRegenerating(false);
-    // On failure the current (stored) sentences stay untouched.
-    if (generated && activeWordIdRef.current === wordId) setExplanation(generated);
-  }, [currentWord, regenerating, phase, generateAndSave]);
+    if (activeWordIdRef.current !== wordId) return;
+    setExplanation(finalExp);
+    setRegenNotice(notice);
+    if (finalExp !== previous && !hasTranslations(finalExp)) void fillTranslations(wordId, finalExp);
+  }, [currentWord, regenerating, phase, explanation, generateExplanation, fillTranslations]);
+
+  // The "restored previous sentences" notice disappears by itself.
+  useEffect(() => {
+    if (!regenNotice) return;
+    const t = setTimeout(() => setRegenNotice(null), 4000);
+    return () => clearTimeout(t);
+  }, [regenNotice]);
 
   const handleNext = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -300,6 +403,7 @@ function LearnStage({
     setExplanation(null);
     setPhase('word');
     setRegenerating(false);
+    setRegenNotice(null);
     if (currentIndex + 1 >= module.words.length) {
       onDone();
     } else {
@@ -313,6 +417,7 @@ function LearnStage({
     const prevWord = module.words[currentIndex - 1];
     activeWordIdRef.current = prevWord.id;
     setRegenerating(false);
+    setRegenNotice(null);
     setCurrentIndex(currentIndex - 1);
 
     // A word the user has already seen reopens instantly from local storage.
@@ -386,7 +491,14 @@ function LearnStage({
                   <Text style={[styles.definition, { color: theme.textSecondary }]}>{explanation.definition}</Text>
                   {explanation.examples.slice(0, 2).map((ex, i) => (
                     <View key={`${ex}-${i}`} style={[styles.exampleRow, { borderLeftColor: theme.primary, opacity: regenerating ? 0.4 : 1 }]}>
-                      <Text style={[styles.exampleText, { color: theme.text }]}>"{ex}"</Text>
+                      <View style={styles.exampleBody}>
+                        <Text style={[styles.exampleText, { color: theme.text }]}>"{ex}"</Text>
+                        {!!explanation.exampleTranslations?.[i] && (
+                          <Text style={[styles.exampleTranslation, { color: theme.textSecondary }]}>
+                            {explanation.exampleTranslations[i]}
+                          </Text>
+                        )}
+                      </View>
                       <SpeakButton text={ex} id={`ex-${currentWord?.id}-${i}-${ex.length}`} />
                     </View>
                   ))}
@@ -403,6 +515,13 @@ function LearnStage({
           )}
         </Animated.View>
       </Pressable>
+
+      {!!regenNotice && (
+        <View style={[styles.regenNotice, { backgroundColor: theme.warningSoft, borderColor: theme.warning }]}>
+          <Feather name="info" size={14} color={theme.warning} />
+          <Text style={[styles.regenNoticeText, { color: theme.warning }]}>{regenNotice}</Text>
+        </View>
+      )}
 
       {(showPrev || showNext) && (
         <View style={styles.navRow}>
@@ -942,7 +1061,14 @@ const styles = StyleSheet.create({
   arabicTrans: { fontSize: 22, fontFamily: 'Inter_600SemiBold', textAlign: 'center' },
   definition: { fontSize: 14, fontFamily: 'Inter_400Regular', textAlign: 'right', lineHeight: 22 },
   exampleRow: { borderLeftWidth: 3, paddingLeft: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  exampleText: { fontSize: 14, fontFamily: 'Inter_400Regular', fontStyle: 'italic', lineHeight: 20, flex: 1 },
+  exampleBody: { flex: 1, gap: 4 },
+  exampleText: { fontSize: 14, fontFamily: 'Inter_400Regular', fontStyle: 'italic', lineHeight: 20 },
+  exampleTranslation: { fontSize: 14, fontFamily: 'Inter_400Regular', lineHeight: 22, textAlign: 'right', writingDirection: 'rtl' },
+  regenNotice: {
+    flexDirection: 'row', alignItems: 'center', gap: 8,
+    borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, marginTop: 12,
+  },
+  regenNoticeText: { fontSize: 13, fontFamily: 'Inter_400Regular', flex: 1, textAlign: 'right' },
   tipBox: { padding: 12, borderRadius: colors.radius },
   tipText: { fontSize: 13, fontFamily: 'Inter_500Medium', textAlign: 'right' },
   nextBtn: {
