@@ -98,6 +98,9 @@ export async function initDatabase(): Promise<void> {
     `ALTER TABLE words ADD COLUMN examples TEXT`,
     `ALTER TABLE words ADD COLUMN review_interval_days INTEGER NOT NULL DEFAULT 0`,
     `ALTER TABLE words ADD COLUMN next_review_at TEXT`,
+    // Full AI explanation (definition, translation, pronunciation, examples, tip)
+    // stored as JSON so flashcards can be re-shown without another Gemini call.
+    `ALTER TABLE words ADD COLUMN explanation_cache TEXT`,
   ];
   for (const migration of migrations) {
     try {
@@ -246,18 +249,68 @@ export async function updateWordStage(wordId: string, stage: Word['lifecycleStag
   }
 }
 
-/** Caches the AI-generated definition/translation/examples for a word so
- * later stages (Practice) can build exercises locally without another
- * Gemini call. */
+export interface CachedWordExplanation {
+  definition: string;
+  arabicTranslation: string;
+  pronunciation: string;
+  examples: string[];
+  tip: string | null;
+}
+
+/** Caches the AI-generated explanation for a word (definition, translation,
+ * pronunciation, examples, tip) so that flashcards and the Practice stage can
+ * be built locally, without another Gemini call. Calling it again (e.g. from
+ * the ↺ button) overwrites the previously stored sentences. */
 export async function saveWordExplanation(
   wordId: string,
-  data: { definition: string; arabicTranslation: string; examples: string[] }
+  data: {
+    definition: string; arabicTranslation: string; examples: string[];
+    pronunciation?: string; tip?: string | null;
+  }
 ): Promise<void> {
   const db = getDb();
+  const full: CachedWordExplanation = {
+    definition: data.definition,
+    arabicTranslation: data.arabicTranslation,
+    pronunciation: data.pronunciation ?? '',
+    examples: data.examples,
+    tip: data.tip ?? null,
+  };
   await db.runAsync(
-    'UPDATE words SET definition = ?, arabic_translation = ?, examples = ? WHERE id = ?',
-    [data.definition, data.arabicTranslation, JSON.stringify(data.examples), wordId]
+    'UPDATE words SET definition = ?, arabic_translation = ?, examples = ?, explanation_cache = ? WHERE id = ?',
+    [full.definition, full.arabicTranslation, JSON.stringify(full.examples), JSON.stringify(full), wordId]
   );
+}
+
+/** Returns the locally stored explanation for a word, or null if none has
+ * been generated yet. Falls back to the legacy `examples` column for words
+ * cached before `explanation_cache` existed. */
+export async function getCachedWordExplanation(wordId: string): Promise<CachedWordExplanation | null> {
+  const db = getDb();
+  const row = await db.getFirstAsync<{
+    definition: string | null; arabic_translation: string | null;
+    examples: string | null; explanation_cache: string | null;
+  }>('SELECT definition, arabic_translation, examples, explanation_cache FROM words WHERE id = ?', [wordId]);
+  if (!row) return null;
+
+  if (row.explanation_cache) {
+    try {
+      const parsed = JSON.parse(row.explanation_cache) as CachedWordExplanation;
+      if (parsed && Array.isArray(parsed.examples) && parsed.examples.length > 0) return parsed;
+    } catch { /* fall through to legacy columns */ }
+  }
+  if (row.examples && row.definition && row.arabic_translation) {
+    try {
+      const examples = JSON.parse(row.examples);
+      if (Array.isArray(examples) && examples.length > 0) {
+        return {
+          definition: row.definition, arabicTranslation: row.arabic_translation,
+          pronunciation: '', examples, tip: null,
+        };
+      }
+    } catch { /* ignore */ }
+  }
+  return null;
 }
 
 // ─── Spaced Repetition (word_reviews + lifecycle_stage) ──────────────────────
