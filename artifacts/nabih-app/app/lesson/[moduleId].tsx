@@ -16,7 +16,7 @@ import {
   getUsageDaysRemainingForLesson, markLessonCompleted, getCompletedLessons,
 } from '@/src/db/lessons';
 import {
-  getDb, getWordsByIds, saveWordExplanation, completeInitialLearning,
+  getDb, getWordsByIds, saveWordExplanation, getCachedWordExplanation, completeInitialLearning,
   recordWordUsedInSentence, upsertTodayJournal, getTodayJournal,
   type Word,
 } from '@/src/db/database';
@@ -229,10 +229,36 @@ function LearnStage({
   const [currentIndex, setCurrentIndex] = useState(0);
   const [phase, setPhase] = useState<'word' | 'reveal'>('word');
   const [explanation, setExplanation] = useState<Explanation | null>(null);
+  const [regenerating, setRegenerating] = useState(false);
   const { buildMemorySnapshot } = useApp();
   const wordMutation = useAiWordExplain();
   const flipAnim = useRef(new Animated.Value(0)).current;
   const currentWord = module.words[currentIndex];
+  // Guards against a slow Gemini response landing on a different card
+  // after the user has already moved to the next/previous word.
+  const activeWordIdRef = useRef<string | undefined>(currentWord?.id);
+  activeWordIdRef.current = currentWord?.id;
+
+  /** Calls Gemini for a word and persists the result locally. Returns null on failure. */
+  const generateAndSave = useCallback(async (word: SeedWord): Promise<Explanation | null> => {
+    try {
+      const memory = await buildMemorySnapshot();
+      const result = await wordMutation.mutateAsync({ data: { word: word.word, userMemory: memory } });
+      const full: Explanation = { pronunciation: '', tip: null, ...(result as Partial<Explanation>) } as Explanation;
+      await saveWordExplanation(word.id, full);
+      return full;
+    } catch {
+      return null;
+    }
+  }, [buildMemorySnapshot, wordMutation]);
+
+  const fallbackExplanation = (word: SeedWord): Explanation => ({
+    definition: word.definition,
+    arabicTranslation: word.arabicTranslation,
+    pronunciation: '',
+    examples: [`I use "${word.word}" every day.`, `Can you help me with the ${word.word}?`],
+    tip: null,
+  });
 
   const handleReveal = useCallback(async () => {
     if (phase !== 'word' || !currentWord) return;
@@ -240,28 +266,40 @@ function LearnStage({
     Animated.timing(flipAnim, { toValue: 1, duration: 400, useNativeDriver: true }).start();
     setPhase('reveal');
 
-    try {
-      const memory = await buildMemorySnapshot();
-      const result = await wordMutation.mutateAsync({ data: { word: currentWord.word, userMemory: memory } });
-      setExplanation(result);
-      // Cache it so the Practice stage can build exercises locally, without another AI call.
-      await saveWordExplanation(currentWord.id, result);
-    } catch {
-      setExplanation({
-        definition: currentWord.definition,
-        arabicTranslation: currentWord.arabicTranslation,
-        pronunciation: '',
-        examples: [`I use "${currentWord.word}" every day.`, `Can you help me with the ${currentWord.word}?`],
-        tip: null,
-      });
+    const wordId = currentWord.id;
+
+    // 1) Reuse sentences already generated and stored on the device.
+    const cached = await getCachedWordExplanation(wordId);
+    if (cached) {
+      if (activeWordIdRef.current === wordId) setExplanation(cached);
+      return;
     }
-  }, [phase, currentWord, buildMemorySnapshot]);
+
+    // 2) First time for this word: generate once, then store locally.
+    const generated = await generateAndSave(currentWord);
+    if (activeWordIdRef.current !== wordId) return;
+    // Fallback is shown but NOT stored, so the next visit retries Gemini.
+    setExplanation(generated ?? fallbackExplanation(currentWord));
+  }, [phase, currentWord, generateAndSave]);
+
+  /** ↺ — discards the stored sentences and asks Gemini for new ones. */
+  const handleRegenerate = useCallback(async () => {
+    if (!currentWord || regenerating || phase !== 'reveal') return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const wordId = currentWord.id;
+    setRegenerating(true);
+    const generated = await generateAndSave(currentWord);
+    setRegenerating(false);
+    // On failure the current (stored) sentences stay untouched.
+    if (generated && activeWordIdRef.current === wordId) setExplanation(generated);
+  }, [currentWord, regenerating, phase, generateAndSave]);
 
   const handleNext = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     flipAnim.setValue(0);
     setExplanation(null);
     setPhase('word');
+    setRegenerating(false);
     if (currentIndex + 1 >= module.words.length) {
       onDone();
     } else {
@@ -269,9 +307,33 @@ function LearnStage({
     }
   }, [currentIndex, module.words.length, onDone]);
 
+  const handlePrev = useCallback(async () => {
+    if (currentIndex <= 0) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const prevWord = module.words[currentIndex - 1];
+    activeWordIdRef.current = prevWord.id;
+    setRegenerating(false);
+    setCurrentIndex(currentIndex - 1);
+
+    // A word the user has already seen reopens instantly from local storage.
+    const cached = await getCachedWordExplanation(prevWord.id);
+    if (cached && activeWordIdRef.current === prevWord.id) {
+      flipAnim.setValue(1);
+      setExplanation(cached);
+      setPhase('reveal');
+    } else {
+      flipAnim.setValue(0);
+      setExplanation(null);
+      setPhase('word');
+    }
+  }, [currentIndex, module.words]);
+
   const flipStyle = {
     transform: [{ rotateY: flipAnim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }],
   };
+
+  const showNext = phase === 'reveal' && !wordMutation.isPending && !!explanation;
+  const showPrev = currentIndex > 0;
 
   return (
     <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 20 }]} showsVerticalScrollIndicator={false}>
@@ -293,10 +355,23 @@ function LearnStage({
             </View>
           ) : (
             <View style={styles.cardBack}>
-              {wordMutation.isPending ? (
+              {wordMutation.isPending && !regenerating ? (
                 <ActivityIndicator size="large" color={theme.primary} />
               ) : explanation ? (
                 <>
+                  <Pressable
+                    onPress={handleRegenerate}
+                    disabled={regenerating}
+                    hitSlop={10}
+                    accessibilityLabel="توليد جمل جديدة"
+                    style={[styles.regenBtn, { backgroundColor: theme.primarySoft, opacity: regenerating ? 0.6 : 1 }]}
+                  >
+                    {regenerating ? (
+                      <ActivityIndicator size="small" color={theme.primary} />
+                    ) : (
+                      <Feather name="rotate-ccw" size={16} color={theme.primary} />
+                    )}
+                  </Pressable>
                   <View style={styles.wordTitleRow}>
                     <Text style={[styles.wordBack, { color: theme.text }]}>{currentWord?.word}</Text>
                     <SpeakButton text={currentWord?.word} id={`word-${currentWord?.id}`} size={18} />
@@ -310,9 +385,9 @@ function LearnStage({
                   <Text style={[styles.arabicTrans, { color: theme.primary }]}>{explanation.arabicTranslation}</Text>
                   <Text style={[styles.definition, { color: theme.textSecondary }]}>{explanation.definition}</Text>
                   {explanation.examples.slice(0, 2).map((ex, i) => (
-                    <View key={i} style={[styles.exampleRow, { borderLeftColor: theme.primary }]}>
+                    <View key={`${ex}-${i}`} style={[styles.exampleRow, { borderLeftColor: theme.primary, opacity: regenerating ? 0.4 : 1 }]}>
                       <Text style={[styles.exampleText, { color: theme.text }]}>"{ex}"</Text>
-                      <SpeakButton text={ex} id={`ex-${currentWord?.id}-${i}`} />
+                      <SpeakButton text={ex} id={`ex-${currentWord?.id}-${i}-${ex.length}`} />
                     </View>
                   ))}
                   {explanation.tip && (
@@ -329,16 +404,37 @@ function LearnStage({
         </Animated.View>
       </Pressable>
 
-      {phase === 'reveal' && !wordMutation.isPending && explanation && (
-        <Pressable
-          style={({ pressed }) => [styles.nextBtn, { backgroundColor: theme.primary, opacity: pressed ? 0.9 : 1 }]}
-          onPress={handleNext}
-        >
-          <Text style={styles.nextBtnText}>
-            {currentIndex + 1 >= module.words.length ? 'ابدأ التدريب' : 'التالي'}
-          </Text>
-          <Feather name="arrow-left" size={18} color="#FFFFFF" />
-        </Pressable>
+      {(showPrev || showNext) && (
+        <View style={styles.navRow}>
+          {showPrev && (
+            <Pressable
+              disabled={regenerating}
+              style={({ pressed }) => [
+                styles.navBtn, styles.prevBtn,
+                { borderColor: theme.border, backgroundColor: theme.surface, opacity: regenerating ? 0.5 : pressed ? 0.8 : 1 },
+              ]}
+              onPress={handlePrev}
+            >
+              <Feather name="arrow-right" size={18} color={theme.text} />
+              <Text style={[styles.nextBtnText, { color: theme.text }]}>السابق</Text>
+            </Pressable>
+          )}
+          {showNext && (
+            <Pressable
+              disabled={regenerating}
+              style={({ pressed }) => [
+                styles.navBtn,
+                { backgroundColor: theme.primary, opacity: regenerating ? 0.5 : pressed ? 0.9 : 1 },
+              ]}
+              onPress={handleNext}
+            >
+              <Text style={styles.nextBtnText}>
+                {currentIndex + 1 >= module.words.length ? 'ابدأ التدريب' : 'التالي'}
+              </Text>
+              <Feather name="arrow-left" size={18} color="#FFFFFF" />
+            </Pressable>
+          )}
+        </View>
       )}
     </ScrollView>
   );
@@ -854,6 +950,16 @@ const styles = StyleSheet.create({
     gap: 8, paddingVertical: 16, borderRadius: colors.radius,
   },
   nextBtnText: { color: '#FFFFFF', fontSize: 16, fontFamily: 'Inter_600SemiBold' },
+  navRow: { flexDirection: 'row', gap: 12 },
+  navBtn: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
+    gap: 8, paddingVertical: 16, borderRadius: colors.radius,
+  },
+  prevBtn: { borderWidth: 1 },
+  regenBtn: {
+    position: 'absolute', top: -12, left: -12, zIndex: 2,
+    width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center',
+  },
   secondaryBtn: { paddingVertical: 12, alignItems: 'center' },
   errorText: { textAlign: 'center', marginTop: 100, fontSize: 16 },
   completeWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, gap: 16 },
