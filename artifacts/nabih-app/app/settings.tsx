@@ -8,6 +8,21 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import colors from '@/constants/colors';
 import { getGeminiApiKey, setGeminiApiKey, clearGeminiApiKey } from '@/lib/ai/apiKey';
+import {
+  speak, getSpeechPrefs, loadSpeechPrefs, setSpeechPrefs, subscribeSpeechPrefs, getAccentStatus,
+  type AccentStatus, type SpeechPrefs,
+} from '@/src/speech/speech';
+
+const ACCENTS = [
+  { id: 'en-US' as const, label: 'أمريكية' },
+  { id: 'en-GB' as const, label: 'بريطانية' },
+];
+
+const SPEEDS = [
+  { id: 'slow' as const, label: 'بطيئة' },
+  { id: 'normal' as const, label: 'طبيعية' },
+  { id: 'fast' as const, label: 'سريعة' },
+];
 
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
@@ -18,6 +33,23 @@ export default function SettingsScreen() {
   const [savedKeyExists, setSavedKeyExists] = useState(false);
   const [showKey, setShowKey] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [speechPrefs, setSpeechPrefsState] = useState<SpeechPrefs>(getSpeechPrefs());
+  const [accentStatus, setAccentStatus] = useState<AccentStatus>('unknown');
+
+  useEffect(() => {
+    loadSpeechPrefs().then(setSpeechPrefsState);
+    return subscribeSpeechPrefs(setSpeechPrefsState);
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    getAccentStatus(speechPrefs.accent).then((s) => {
+      if (!cancelled) setAccentStatus(s);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [speechPrefs.accent]);
 
   useEffect(() => {
     (async () => {
@@ -120,6 +152,62 @@ export default function SettingsScreen() {
             احصل على مفتاح مجاني من Google AI Studio
           </Text>
         </Pressable>
+
+        <Text style={[styles.sectionTitle, styles.sectionSpaced, { color: theme.text }]}>النطق الصوتي</Text>
+        <Text style={[styles.sectionDesc, { color: theme.textSecondary }]}>
+          ينطق نبيه بمحرك النطق في هاتفك، ولا يُرسل أي نص لتوليد الصوت. يعمل دون إنترنت إذا كانت حزمة الصوت محمّلة.
+        </Text>
+
+        <Text style={[styles.label, { color: theme.text }]}>اللهجة</Text>
+        <View style={styles.chipRow}>
+          {ACCENTS.map((a) => {
+            const selected = speechPrefs.accent === a.id;
+            return (
+              <Pressable
+                key={a.id}
+                onPress={() => setSpeechPrefs({ accent: a.id })}
+                style={[styles.chip, { backgroundColor: selected ? theme.primary : theme.surface, borderColor: selected ? theme.primary : theme.border }]}
+              >
+                <Text style={[styles.chipText, { color: selected ? '#FFFFFF' : theme.textSecondary }]}>{a.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        <Text style={[styles.label, { color: theme.text }]}>سرعة النطق</Text>
+        <View style={styles.chipRow}>
+          {SPEEDS.map((s) => {
+            const selected = speechPrefs.speed === s.id;
+            return (
+              <Pressable
+                key={s.id}
+                onPress={() => setSpeechPrefs({ speed: s.id })}
+                style={[styles.chip, { backgroundColor: selected ? theme.primary : theme.surface, borderColor: selected ? theme.primary : theme.border }]}
+              >
+                <Text style={[styles.chipText, { color: selected ? '#FFFFFF' : theme.textSecondary }]}>{s.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {accentStatus === 'fallback' && (
+          <Text style={[styles.noteText, { color: theme.warning }]}>
+            لا يتوفر صوت هذه اللهجة على جهازك، وسيُستخدم صوت إنجليزي بديل.
+          </Text>
+        )}
+        {accentStatus === 'unavailable' && (
+          <Text style={[styles.noteText, { color: theme.warning }]}>
+            لا يتوفر أي صوت إنجليزي على جهازك. ثبّت حزمة الصوت من إعدادات الهاتف ضمن "تحويل النص إلى كلام".
+          </Text>
+        )}
+
+        <Pressable
+          style={[styles.testBtn, { borderColor: theme.primary }]}
+          onPress={() => speak('Hello, I am Nabih, your English teacher.', 'settings-test')}
+        >
+          <Feather name="volume-2" size={16} color={theme.primary} />
+          <Text style={[styles.testBtnText, { color: theme.primary }]}>جرّب الصوت</Text>
+        </Pressable>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -156,4 +244,15 @@ const styles = StyleSheet.create({
   clearBtnText: { fontSize: 14, fontFamily: 'Inter_500Medium' },
   linkBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8 },
   linkText: { fontSize: 13, fontFamily: 'Inter_500Medium' },
+  sectionSpaced: { marginTop: 28 },
+  label: { fontSize: 15, fontFamily: 'Inter_600SemiBold', textAlign: 'right', marginBottom: 8 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 16 },
+  chip: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20, borderWidth: 1 },
+  chipText: { fontSize: 14, fontFamily: 'Inter_500Medium' },
+  noteText: { fontSize: 13, fontFamily: 'Inter_400Regular', lineHeight: 20, textAlign: 'right', marginBottom: 12 },
+  testBtn: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
+    borderWidth: 1, borderRadius: 12, paddingVertical: 12, marginTop: 4,
+  },
+  testBtnText: { fontSize: 15, fontFamily: 'Inter_600SemiBold' },
 });

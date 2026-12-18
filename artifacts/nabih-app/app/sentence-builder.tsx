@@ -9,6 +9,7 @@ import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import colors from '@/constants/colors';
+import { SpeakButton } from '@/components/SpeakButton';
 import { useApp } from '@/src/context/AppContext';
 import { recordMistakePattern, upsertTodayJournal, getTodayJournal } from '@/src/db/database';
 import { useAiSentenceCorrect } from '@/lib/ai/hooks'
@@ -151,7 +152,10 @@ export default function SentenceBuilderScreen() {
                   <Feather name="check-circle" size={22} color={theme.success} />
                 </View>
                 <View style={[styles.correctedBox, { backgroundColor: theme.successSoft }]}>
-                  <Text style={[styles.correctedText, { color: theme.text }]}>{result.correctedText}</Text>
+                  <View style={styles.correctedRow}>
+                    <Text style={[styles.correctedText, { color: theme.text }]}>{result.correctedText}</Text>
+                    <SpeakButton text={result.correctedText} id="sb-result" />
+                  </View>
                 </View>
               </>
             ) : (
@@ -162,7 +166,10 @@ export default function SentenceBuilderScreen() {
                 </View>
                 <View style={[styles.correctedBox, { backgroundColor: theme.warningSoft }]}>
                   <Text style={[styles.correctedLabel, { color: theme.warning }]}>التصحيح:</Text>
-                  <Text style={[styles.correctedText, { color: theme.text }]}>{result.correctedText}</Text>
+                  <View style={styles.correctedRow}>
+                    <Text style={[styles.correctedText, { color: theme.text }]}>{result.correctedText}</Text>
+                    <SpeakButton text={result.correctedText} id="sb-result" />
+                  </View>
                 </View>
                 <Text style={[styles.explanation, { color: theme.textSecondary }]}>{result.explanation}</Text>
                 {result.matchedGrammarPattern && (
@@ -199,6 +206,7 @@ export default function SentenceBuilderScreen() {
                     </Text>
                   )}
                 </View>
+                <SpeakButton text={item.sentence} id={`sb-hist-${i}`} />
               </View>
             ))}
           </View>
@@ -242,6 +250,7 @@ const styles = StyleSheet.create({
   correctedBox: { borderRadius: 8, padding: 12, gap: 4 },
   correctedLabel: { fontSize: 12, fontFamily: 'Inter_500Medium' },
   correctedText: { fontSize: 16, fontFamily: 'Inter_600SemiBold' },
+  correctedRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   explanation: { fontSize: 14, fontFamily: 'Inter_400Regular', lineHeight: 22, textAlign: 'right' },
   patternBadge: {
     flexDirection: 'row', alignItems: 'center', gap: 6,
