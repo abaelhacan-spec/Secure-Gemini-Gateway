@@ -75,6 +75,8 @@ export interface WordExplainResult {
   definition: string;
   arabicTranslation: string;
   examples: string[];
+  /** Arabic translation of each example sentence, same order as `examples`. */
+  exampleTranslations?: string[];
   tip: string | null;
 }
 
@@ -87,6 +89,7 @@ Task: Explain the word "${word}" to this student.
 Rules:
 - Definition must be simple, for ${userMemory.userLevel} level.
 - Provide 2 example sentences using vocabulary no higher than ${userMemory.userLevel} level.
+- For each example sentence, provide a natural Arabic translation in "exampleTranslations" (same order, same count as "examples").
 - Arabic translation should be short (1-3 words).
 - Tip is optional — only include if there's something genuinely useful to remember.
 
@@ -95,7 +98,36 @@ Respond with ONLY valid JSON (no markdown, no extra text):
   "definition": "simple definition in English",
   "arabicTranslation": "الترجمة العربية",
   "examples": ["example sentence 1", "example sentence 2"],
+  "exampleTranslations": ["الترجمة العربية للجملة الأولى", "الترجمة العربية للجملة الثانية"],
   "tip": "memory tip or null"
+}`;
+}
+
+// ─── examples.translate ─────────────────────────────────────────────────────
+// Used to add Arabic translations to sentences that were stored before
+// translations existed, without changing the sentences themselves.
+
+export interface TranslateExamplesResult {
+  translations: string[];
+}
+
+export function buildTranslateExamplesPrompt(sentences: string[]): string {
+  const list = sentences.map((s, i) => `${i + 1}. ${s}`).join('\n');
+
+  return `You are an English-to-Arabic translator for an English learning app.
+
+Translate each English sentence below into natural, clear Arabic.
+
+Rules:
+- Keep the SAME order and the SAME number of items.
+- Translate only. Do not explain, do not add notes.
+
+Sentences:
+${list}
+
+Respond with ONLY valid JSON (no markdown, no extra text):
+{
+  "translations": ["الترجمة 1", "الترجمة 2"]
 }`;
 }
 
