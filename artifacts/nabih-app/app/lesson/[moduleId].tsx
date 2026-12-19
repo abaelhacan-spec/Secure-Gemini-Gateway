@@ -24,6 +24,7 @@ import {
   buildPracticeSet, wordsNeedingAiFallback, checkAnswer,
   type PracticeExercise,
 } from '@/src/db/practiceExercises';
+import { enrollRecallWord } from '@/src/db/recall';
 import { useApp } from '@/src/context/AppContext';
 import { useAiWordExplain, useAiSentenceCorrect, useAiExerciseGenerate, useAiTranslateExamples } from '@/lib/ai/hooks';
 
@@ -251,6 +252,14 @@ function isBetterExplanation(next: Explanation, prev: Explanation | null): boole
 
 const REGEN_FAILED_MSG = 'تعذّر توليد جمل أفضل الآن، أعدنا لك الجمل السابقة ✓';
 
+/** Undo history for regenerated sentences, per word. It lives only in memory
+ * (module scope), so it survives navigating between cards/screens during the
+ * current app run but is wiped automatically when the app is closed. Only the
+ * latest displayed sentences are persisted (in the words table); the history
+ * itself is never written to disk. */
+const sentenceUndoStack = new Map<string, Explanation[]>();
+const MAX_UNDO_PER_WORD = 20;
+
 // ─── Stage 1: Learn ───────────────────────────────────────────────────────────
 
 function LearnStage({
@@ -263,6 +272,8 @@ function LearnStage({
   const [explanation, setExplanation] = useState<Explanation | null>(null);
   const [regenerating, setRegenerating] = useState(false);
   const [regenNotice, setRegenNotice] = useState<string | null>(null);
+  const [showTranslation, setShowTranslation] = useState(false);
+  const [, setStackVersion] = useState(0);
   const { buildMemorySnapshot } = useApp();
   const wordMutation = useAiWordExplain();
   const translateMutation = useAiTranslateExamples();
@@ -335,8 +346,18 @@ function LearnStage({
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     Animated.timing(flipAnim, { toValue: 1, duration: 400, useNativeDriver: true }).start();
     setPhase('reveal');
+    setShowTranslation(false);
 
     const wordId = currentWord.id;
+
+    // Nabih Recall: a word presented for learning is enrolled automatically
+    // (deduplicated by word, local only, never blocks the lesson).
+    void enrollRecallWord({
+      wordId,
+      word: currentWord.word,
+      meaning: currentWord.arabicTranslation,
+      context: module.id,
+    });
 
     // 1) Reuse sentences already generated and stored on the device.
     const cached = await getCachedWordExplanation(wordId);
@@ -356,7 +377,7 @@ function LearnStage({
     // Fallback is shown but NOT stored, so the next visit retries Gemini.
     setExplanation(generated ?? fallbackExplanation(currentWord));
     if (generated && !hasTranslations(generated)) void fillTranslations(wordId, generated);
-  }, [phase, currentWord, generateExplanation, fillTranslations]);
+  }, [phase, currentWord, module.id, generateExplanation, fillTranslations]);
 
   /** ↺ — asks Gemini for new sentences. The stored sentences are replaced
    * ONLY if the new ones are usable and different; otherwise the previous
@@ -378,17 +399,46 @@ function LearnStage({
         await saveWordExplanation(wordId, generated);
         finalExp = generated;
         notice = null;
+        // Keep the sentences that were on the card so the user can go back.
+        const stack = sentenceUndoStack.get(wordId) ?? [];
+        stack.push(previous);
+        if (stack.length > MAX_UNDO_PER_WORD) stack.shift();
+        sentenceUndoStack.set(wordId, stack);
       } catch {
         // Could not store the new ones: keep the old ones everywhere.
       }
     }
 
     setRegenerating(false);
+    setStackVersion((v) => v + 1);
     if (activeWordIdRef.current !== wordId) return;
     setExplanation(finalExp);
     setRegenNotice(notice);
     if (finalExp !== previous && !hasTranslations(finalExp)) void fillTranslations(wordId, finalExp);
   }, [currentWord, regenerating, phase, explanation, generateExplanation, fillTranslations]);
+
+  /** Undo — restores the previous sentences from this session's history.
+   * Local only: no Gemini call. The restored sentences are also written back
+   * to the device so they remain the "last displayed" after a restart. */
+  const handleUndo = useCallback(async () => {
+    if (!currentWord || regenerating || phase !== 'reveal') return;
+    const wordId = currentWord.id;
+    const stack = sentenceUndoStack.get(wordId);
+    if (!stack || stack.length === 0) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+
+    const restored = stack[stack.length - 1];
+    try {
+      await saveWordExplanation(wordId, restored);
+    } catch {
+      return; // could not persist: keep everything as it is
+    }
+    stack.pop();
+    if (stack.length === 0) sentenceUndoStack.delete(wordId);
+    setStackVersion((v) => v + 1);
+    setRegenNotice(null);
+    if (activeWordIdRef.current === wordId) setExplanation(restored);
+  }, [currentWord, regenerating, phase]);
 
   // The "restored previous sentences" notice disappears by itself.
   useEffect(() => {
@@ -402,6 +452,7 @@ function LearnStage({
     flipAnim.setValue(0);
     setExplanation(null);
     setPhase('word');
+    setShowTranslation(false);
     setRegenerating(false);
     setRegenNotice(null);
     if (currentIndex + 1 >= module.words.length) {
@@ -418,6 +469,7 @@ function LearnStage({
     activeWordIdRef.current = prevWord.id;
     setRegenerating(false);
     setRegenNotice(null);
+    setShowTranslation(false);
     setCurrentIndex(currentIndex - 1);
 
     // A word the user has already seen reopens instantly from local storage.
@@ -439,6 +491,7 @@ function LearnStage({
 
   const showNext = phase === 'reveal' && !wordMutation.isPending && !!explanation;
   const showPrev = currentIndex > 0;
+  const canUndo = !!currentWord && (sentenceUndoStack.get(currentWord.id)?.length ?? 0) > 0;
 
   return (
     <ScrollView contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 20 }]} showsVerticalScrollIndicator={false}>
@@ -477,6 +530,28 @@ function LearnStage({
                       <Feather name="rotate-ccw" size={16} color={theme.primary} />
                     )}
                   </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                      setShowTranslation((v) => !v);
+                    }}
+                    hitSlop={10}
+                    accessibilityLabel={showTranslation ? 'إخفاء الترجمة' : 'إظهار الترجمة'}
+                    style={[styles.eyeBtn, { backgroundColor: theme.primarySoft }]}
+                  >
+                    <Feather name={showTranslation ? 'eye' : 'eye-off'} size={16} color={theme.primary} />
+                  </Pressable>
+                  {canUndo && (
+                    <Pressable
+                      onPress={handleUndo}
+                      disabled={regenerating}
+                      hitSlop={10}
+                      accessibilityLabel="العودة إلى الجمل السابقة"
+                      style={[styles.undoBtn, { backgroundColor: theme.primarySoft, opacity: regenerating ? 0.6 : 1 }]}
+                    >
+                      <Feather name="corner-up-left" size={16} color={theme.primary} />
+                    </Pressable>
+                  )}
                   <View style={styles.wordTitleRow}>
                     <Text style={[styles.wordBack, { color: theme.text }]}>{currentWord?.word}</Text>
                     <SpeakButton text={currentWord?.word} id={`word-${currentWord?.id}`} size={18} />
@@ -487,13 +562,15 @@ function LearnStage({
                       <Text style={[styles.pronunciationText, { color: theme.primary }]}>{explanation.pronunciation}</Text>
                     </View>
                   )}
-                  <Text style={[styles.arabicTrans, { color: theme.primary }]}>{explanation.arabicTranslation}</Text>
+                  {showTranslation && (
+                    <Text style={[styles.arabicTrans, { color: theme.primary }]}>{explanation.arabicTranslation}</Text>
+                  )}
                   <Text style={[styles.definition, { color: theme.textSecondary }]}>{explanation.definition}</Text>
                   {explanation.examples.slice(0, 2).map((ex, i) => (
                     <View key={`${ex}-${i}`} style={[styles.exampleRow, { borderLeftColor: theme.primary, opacity: regenerating ? 0.4 : 1 }]}>
                       <View style={styles.exampleBody}>
                         <Text style={[styles.exampleText, { color: theme.text }]}>"{ex}"</Text>
-                        {!!explanation.exampleTranslations?.[i] && (
+                        {showTranslation && !!explanation.exampleTranslations?.[i] && (
                           <Text style={[styles.exampleTranslation, { color: theme.textSecondary }]}>
                             {explanation.exampleTranslations[i]}
                           </Text>
@@ -1084,6 +1161,14 @@ const styles = StyleSheet.create({
   prevBtn: { borderWidth: 1 },
   regenBtn: {
     position: 'absolute', top: -12, left: -12, zIndex: 2,
+    width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center',
+  },
+  eyeBtn: {
+    position: 'absolute', top: -12, right: -12, zIndex: 2,
+    width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center',
+  },
+  undoBtn: {
+    position: 'absolute', top: -12, left: 28, zIndex: 2,
     width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center',
   },
   secondaryBtn: { paddingVertical: 12, alignItems: 'center' },
