@@ -1,0 +1,238 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  View, Text, StyleSheet, Pressable, useColorScheme, ScrollView, ActivityIndicator,
+} from 'react-native';
+import { router } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Feather } from '@expo/vector-icons';
+import * as Haptics from 'expo-haptics';
+import { Rating } from 'ts-fsrs';
+import colors from '@/constants/colors';
+import { SpeakButton } from '@/components/SpeakButton';
+import { getCachedWordExplanation, type CachedWordExplanation } from '@/src/db/database';
+import {
+  getDueRecallEntries, previewRecall, reviewRecallEntry, formatRecallInterval,
+  type RecallEntry, type RecallGrade,
+} from '@/src/db/recall';
+
+/**
+ * Nabih Recall — FSRS-based review session. Works fully offline: the word's
+ * meaning and example come from what is already stored on the device.
+ */
+export default function RecallScreen() {
+  const insets = useSafeAreaInsets();
+  const colorScheme = useColorScheme();
+  const theme = colorScheme === 'dark' ? colors.dark : colors.light;
+
+  const [loading, setLoading] = useState(true);
+  const [queue, setQueue] = useState<RecallEntry[]>([]);
+  const [position, setPosition] = useState(0);
+  const [reviewedCount, setReviewedCount] = useState(0);
+  const [revealed, setRevealed] = useState(false);
+  const [details, setDetails] = useState<CachedWordExplanation | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    (async () => {
+      try {
+        setQueue(await getDueRecallEntries(30));
+      } finally {
+        setLoading(false);
+      }
+    })();
+  }, []);
+
+  const current = queue[position];
+
+  // Load the stored meaning/example for the current word (local only).
+  useEffect(() => {
+    let cancelled = false;
+    setDetails(null);
+    if (!current?.wordId) return;
+    getCachedWordExplanation(current.wordId).then((d) => {
+      if (!cancelled) setDetails(d);
+    });
+    return () => { cancelled = true; };
+  }, [current?.wordKey]);
+
+  const preview = useMemo(() => (current ? previewRecall(current.card) : null), [current?.wordKey, revealed]);
+
+  const handleReveal = useCallback(() => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setRevealed(true);
+  }, []);
+
+  const handleGrade = useCallback(async (grade: RecallGrade) => {
+    if (!current || saving) return;
+    setSaving(true);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    try {
+      const { card } = await reviewRecallEntry(current, grade);
+      // A forgotten word comes back once more at the end of this session.
+      if (grade === Rating.Again) {
+        setQueue((q) => [...q, { ...current, card }]);
+      }
+      setReviewedCount((c) => c + 1);
+      setRevealed(false);
+      setPosition((p) => p + 1);
+    } finally {
+      setSaving(false);
+    }
+  }, [current, saving]);
+
+  const buttons: { grade: RecallGrade; label: string; bg: string; fg: string }[] = [
+    { grade: Rating.Again, label: 'لم أتذكر', bg: theme.dangerSoft, fg: theme.danger },
+    { grade: Rating.Hard, label: 'بصعوبة', bg: theme.warningSoft, fg: theme.warning },
+    { grade: Rating.Good, label: 'جيدًا', bg: theme.primarySoft, fg: theme.primary },
+    { grade: Rating.Easy, label: 'سهلة جدًا', bg: theme.successSoft, fg: theme.success },
+  ];
+
+  const header = (
+    <View style={[styles.header, { paddingTop: insets.top + 12 }]}>
+      <Pressable onPress={() => router.back()} style={styles.closeBtn}>
+        <Feather name="x" size={24} color={theme.text} />
+      </Pressable>
+      <Text style={[styles.title, { color: theme.text }]}>Nabih Recall</Text>
+      <View style={{ width: 40 }} />
+    </View>
+  );
+
+  if (loading) {
+    return (
+      <View style={[styles.container, { backgroundColor: theme.background, alignItems: 'center', justifyContent: 'center' }]}>
+        <ActivityIndicator size="large" color={theme.primary} />
+      </View>
+    );
+  }
+
+  if (queue.length === 0) {
+    return (
+      <View style={[styles.container, { backgroundColor: theme.background }]}>
+        {header}
+        <View style={styles.completeWrap}>
+          <Text style={{ fontSize: 56 }}>✅</Text>
+          <Text style={[styles.completeTitle, { color: theme.text }]}>لا توجد كلمات مستحقة الآن</Text>
+          <Text style={[styles.completeSub, { color: theme.textSecondary }]}>
+            تُضاف الكلمات تلقائيًا إلى Nabih Recall عندما تتعلمها داخل الدروس
+          </Text>
+          <Pressable style={[styles.primaryBtn, { backgroundColor: theme.primary }]} onPress={() => router.back()}>
+            <Text style={styles.primaryBtnText}>العودة</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
+  if (!current) {
+    return (
+      <View style={[styles.container, { backgroundColor: theme.background }]}>
+        <View style={styles.completeWrap}>
+          <Text style={{ fontSize: 56 }}>🎉</Text>
+          <Text style={[styles.completeTitle, { color: theme.text }]}>أحسنت!</Text>
+          <Text style={[styles.completeSub, { color: theme.textSecondary }]}>
+            أنهيت {reviewedCount} مراجعة في هذه الجلسة
+          </Text>
+          <Pressable style={[styles.primaryBtn, { backgroundColor: theme.primary }]} onPress={() => router.back()}>
+            <Text style={styles.primaryBtnText}>العودة</Text>
+          </Pressable>
+        </View>
+      </View>
+    );
+  }
+
+  const meaning = details?.arabicTranslation || current.meaning;
+
+  return (
+    <View style={[styles.container, { backgroundColor: theme.background }]}>
+      {header}
+      <ScrollView
+        contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 24 }]}
+        showsVerticalScrollIndicator={false}
+      >
+        <Text style={[styles.counter, { color: theme.textSecondary }]}>
+          {Math.min(position + 1, queue.length)} / {queue.length}
+        </Text>
+
+        <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <View style={styles.wordRow}>
+            <Text style={[styles.word, { color: theme.text }]}>{current.word}</Text>
+            <SpeakButton text={current.word} id={`recall-${current.wordKey}`} size={18} />
+          </View>
+
+          {!revealed ? (
+            <Pressable style={[styles.revealBtn, { backgroundColor: theme.primarySoft }]} onPress={handleReveal}>
+              <Feather name="eye" size={18} color={theme.primary} />
+              <Text style={[styles.revealText, { color: theme.primary }]}>اضغط لإظهار المعنى</Text>
+            </Pressable>
+          ) : (
+            <View style={{ gap: 12, alignItems: 'center' }}>
+              {!!meaning && <Text style={[styles.meaning, { color: theme.primary }]}>{meaning}</Text>}
+              {!!details?.definition && (
+                <Text style={[styles.definition, { color: theme.textSecondary }]}>{details.definition}</Text>
+              )}
+              {!!details?.examples?.[0] && (
+                <View style={[styles.exampleBox, { borderLeftColor: theme.primary }]}>
+                  <Text style={[styles.exampleText, { color: theme.text }]}>"{details.examples[0]}"</Text>
+                  {!!details.exampleTranslations?.[0] && (
+                    <Text style={[styles.exampleTrans, { color: theme.textSecondary }]}>
+                      {details.exampleTranslations[0]}
+                    </Text>
+                  )}
+                </View>
+              )}
+            </View>
+          )}
+        </View>
+
+        {revealed && preview && (
+          <View style={styles.gradeRow}>
+            {buttons.map((b) => (
+              <Pressable
+                key={b.grade}
+                disabled={saving}
+                onPress={() => handleGrade(b.grade)}
+                style={({ pressed }) => [
+                  styles.gradeBtn,
+                  { backgroundColor: b.bg, opacity: saving ? 0.5 : pressed ? 0.85 : 1 },
+                ]}
+              >
+                <Text style={[styles.gradeLabel, { color: b.fg }]}>{b.label}</Text>
+                <Text style={[styles.gradeInterval, { color: b.fg }]}>
+                  {formatRecallInterval(preview[b.grade])}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        )}
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1 },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingBottom: 12 },
+  closeBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  title: { fontSize: 16, fontFamily: 'Inter_600SemiBold' },
+  scroll: { paddingHorizontal: 24, paddingTop: 8, gap: 20 },
+  counter: { fontSize: 13, fontFamily: 'Inter_500Medium', textAlign: 'center' },
+  card: { borderWidth: 1, borderRadius: 20, padding: 24, gap: 20, alignItems: 'center' },
+  wordRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  word: { fontSize: 32, fontFamily: 'Inter_700Bold', textAlign: 'center' },
+  revealBtn: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 14, paddingHorizontal: 20, borderRadius: colors.radius },
+  revealText: { fontSize: 15, fontFamily: 'Inter_600SemiBold' },
+  meaning: { fontSize: 22, fontFamily: 'Inter_600SemiBold', textAlign: 'center' },
+  definition: { fontSize: 14, fontFamily: 'Inter_400Regular', textAlign: 'center', lineHeight: 22 },
+  exampleBox: { borderLeftWidth: 3, paddingLeft: 12, gap: 4, alignSelf: 'stretch' },
+  exampleText: { fontSize: 15, fontFamily: 'Inter_500Medium', lineHeight: 24 },
+  exampleTrans: { fontSize: 14, fontFamily: 'Inter_400Regular', lineHeight: 22, textAlign: 'right', writingDirection: 'rtl' },
+  gradeRow: { flexDirection: 'row', gap: 8 },
+  gradeBtn: { flex: 1, borderRadius: colors.radius, paddingVertical: 12, alignItems: 'center', gap: 2 },
+  gradeLabel: { fontSize: 13, fontFamily: 'Inter_700Bold', textAlign: 'center' },
+  gradeInterval: { fontSize: 11, fontFamily: 'Inter_500Medium', opacity: 0.8 },
+  completeWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, gap: 16 },
+  completeTitle: { fontSize: 24, fontFamily: 'Inter_700Bold', textAlign: 'center' },
+  completeSub: { fontSize: 15, fontFamily: 'Inter_400Regular', textAlign: 'center', lineHeight: 24 },
+  primaryBtn: { paddingVertical: 16, paddingHorizontal: 32, borderRadius: colors.radius },
+  primaryBtnText: { color: '#FFFFFF', fontSize: 16, fontFamily: 'Inter_600SemiBold' },
+});
