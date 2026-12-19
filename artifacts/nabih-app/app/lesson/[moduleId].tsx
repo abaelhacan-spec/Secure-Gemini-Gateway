@@ -517,41 +517,45 @@ function LearnStage({
                 <ActivityIndicator size="large" color={theme.primary} />
               ) : explanation ? (
                 <>
-                  <Pressable
-                    onPress={handleRegenerate}
-                    disabled={regenerating}
-                    hitSlop={10}
-                    accessibilityLabel="توليد جمل جديدة"
-                    style={[styles.regenBtn, { backgroundColor: theme.primarySoft, opacity: regenerating ? 0.6 : 1 }]}
-                  >
-                    {regenerating ? (
-                      <ActivityIndicator size="small" color={theme.primary} />
-                    ) : (
-                      <Feather name="rotate-ccw" size={16} color={theme.primary} />
-                    )}
-                  </Pressable>
-                  <Pressable
-                    onPress={() => {
-                      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                      setShowTranslation((v) => !v);
-                    }}
-                    hitSlop={10}
-                    accessibilityLabel={showTranslation ? 'إخفاء الترجمة' : 'إظهار الترجمة'}
-                    style={[styles.eyeBtn, { backgroundColor: theme.primarySoft }]}
-                  >
-                    <Feather name={showTranslation ? 'eye' : 'eye-off'} size={16} color={theme.primary} />
-                  </Pressable>
-                  {canUndo && (
+                  <View style={styles.cardControls}>
+                    <View style={styles.cardControlsGroup}>
+                      <Pressable
+                        onPress={handleRegenerate}
+                        disabled={regenerating}
+                        hitSlop={10}
+                        accessibilityLabel="توليد جمل جديدة"
+                        style={[styles.regenBtn, { backgroundColor: theme.primarySoft, opacity: regenerating ? 0.6 : 1 }]}
+                      >
+                        {regenerating ? (
+                          <ActivityIndicator size="small" color={theme.primary} />
+                        ) : (
+                          <Feather name="rotate-ccw" size={16} color={theme.primary} />
+                        )}
+                      </Pressable>
+                      {canUndo && (
+                        <Pressable
+                          onPress={handleUndo}
+                          disabled={regenerating}
+                          hitSlop={10}
+                          accessibilityLabel="العودة إلى الجمل السابقة"
+                          style={[styles.undoBtn, { backgroundColor: theme.primarySoft, opacity: regenerating ? 0.6 : 1 }]}
+                        >
+                          <Feather name="corner-up-left" size={16} color={theme.primary} />
+                        </Pressable>
+                      )}
+                    </View>
                     <Pressable
-                      onPress={handleUndo}
-                      disabled={regenerating}
+                      onPress={() => {
+                        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                        setShowTranslation((v) => !v);
+                      }}
                       hitSlop={10}
-                      accessibilityLabel="العودة إلى الجمل السابقة"
-                      style={[styles.undoBtn, { backgroundColor: theme.primarySoft, opacity: regenerating ? 0.6 : 1 }]}
+                      accessibilityLabel={showTranslation ? 'إخفاء الترجمة' : 'إظهار الترجمة'}
+                      style={[styles.eyeBtn, { backgroundColor: theme.primarySoft }]}
                     >
-                      <Feather name="corner-up-left" size={16} color={theme.primary} />
+                      <Feather name={showTranslation ? 'eye' : 'eye-off'} size={16} color={theme.primary} />
                     </Pressable>
-                  )}
+                  </View>
                   <View style={styles.wordTitleRow}>
                     <Text style={[styles.wordBack, { color: theme.text }]}>{currentWord?.word}</Text>
                     <SpeakButton text={currentWord?.word} id={`word-${currentWord?.id}`} size={18} />
@@ -1121,15 +1125,15 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.08, shadowRadius: 16, elevation: 4,
   },
   cardFront: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 16 },
-  wordText: { fontSize: 44, fontFamily: 'Inter_700Bold', textAlign: 'center' },
-  wordTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  wordText: { fontSize: 44, fontFamily: 'Inter_700Bold', textAlign: 'center', flexShrink: 1 },
+  wordTitleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, alignSelf: 'stretch' },
   tapHint: { fontSize: 14, fontFamily: 'Inter_400Regular' },
   tapIcon: {
     width: 44, height: 44, borderRadius: 22, borderWidth: 1,
     alignItems: 'center', justifyContent: 'center',
   },
   cardBack: { gap: 14 },
-  wordBack: { fontSize: 28, fontFamily: 'Inter_700Bold', textAlign: 'center' },
+  wordBack: { fontSize: 28, fontFamily: 'Inter_700Bold', textAlign: 'center', flexShrink: 1 },
   pronunciationBadge: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14,
@@ -1159,16 +1163,18 @@ const styles = StyleSheet.create({
     gap: 8, paddingVertical: 16, borderRadius: colors.radius,
   },
   prevBtn: { borderWidth: 1 },
+  cardControls: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    direction: 'ltr',
+  },
+  cardControlsGroup: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   regenBtn: {
-    position: 'absolute', top: -12, left: -12, zIndex: 2,
     width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center',
   },
   eyeBtn: {
-    position: 'absolute', top: -12, right: -12, zIndex: 2,
     width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center',
   },
   undoBtn: {
-    position: 'absolute', top: -12, left: 28, zIndex: 2,
     width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center',
   },
   secondaryBtn: { paddingVertical: 12, alignItems: 'center' },
