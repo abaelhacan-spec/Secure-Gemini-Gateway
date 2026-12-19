@@ -9,6 +9,7 @@ import * as Haptics from 'expo-haptics';
 import colors from '@/constants/colors';
 import { useApp } from '@/src/context/AppContext';
 import { getMasteryStats } from '@/src/db/database';
+import { getRecallStats } from '@/src/db/recall';
 import { OXFORD_3000 } from '@/src/db/oxford3000';
 import {
   getCurrentLessonNumber, lessonIdFromNumber, getUnlockedLessonCount, TOTAL_LESSONS,
@@ -24,6 +25,8 @@ export default function HomeScreen() {
 
   const [masteredCount, setMasteredCount] = useState(0);
   const [dueReviewCount, setDueReviewCount] = useState(0);
+  const [recallDue, setRecallDue] = useState(0);
+  const [recallTotal, setRecallTotal] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
   const [currentLessonNumber, setCurrentLessonNumber] = useState(1);
   const [unlockedLessonCount, setUnlockedLessonCount] = useState(1);
@@ -32,6 +35,13 @@ export default function HomeScreen() {
     const stats = await getMasteryStats();
     setMasteredCount(stats.masteredCount);
     setDueReviewCount(stats.dueReviewCount);
+    try {
+      const recall = await getRecallStats();
+      setRecallDue(recall.dueCount);
+      setRecallTotal(recall.totalCount);
+    } catch {
+      // Recall is optional: never break the home screen because of it.
+    }
   }, []);
 
   const loadLessonProgress = useCallback(async () => {
@@ -68,6 +78,11 @@ export default function HomeScreen() {
   const handleStartReview = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     router.push('/review');
+  };
+
+  const handleStartRecall = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    router.push('/recall');
   };
 
   const masteryPercent = TOTAL_OXFORD_WORDS > 0 ? Math.round((masteredCount / TOTAL_OXFORD_WORDS) * 1000) / 10 : 0;
@@ -155,6 +170,32 @@ export default function HomeScreen() {
             </Text>
           </View>
           {dueReviewCount > 0 && <Feather name="chevron-left" size={20} color={theme.primary} />}
+        </Pressable>
+
+        {/* Nabih Recall (FSRS spaced repetition) */}
+        <Pressable
+          style={({ pressed }) => [
+            styles.reviewCard,
+            {
+              backgroundColor: recallDue > 0 ? theme.primarySoft : theme.surface,
+              borderColor: recallDue > 0 ? theme.primary : theme.border,
+              opacity: pressed ? 0.9 : 1,
+            },
+          ]}
+          onPress={handleStartRecall}
+        >
+          <View style={[styles.reviewIconWrap, { backgroundColor: recallDue > 0 ? theme.primary : theme.border }]}>
+            <Feather name="layers" size={18} color={recallDue > 0 ? '#FFFFFF' : theme.muted} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.reviewTitle, { color: theme.text }]}>Nabih Recall</Text>
+            <Text style={[styles.reviewSub, { color: theme.textSecondary }]}>
+              {recallDue > 0
+                ? `${recallDue} كلمة جاهزة للمراجعة`
+                : recallTotal > 0 ? 'لا توجد كلمات مستحقة الآن' : 'تُضاف كلماتك هنا تلقائيًا أثناء التعلّم'}
+            </Text>
+          </View>
+          {recallDue > 0 && <Feather name="chevron-left" size={20} color={theme.primary} />}
         </Pressable>
 
         {/* Oxford 3000 mastery stats */}
