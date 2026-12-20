@@ -12,7 +12,14 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://YOUR-API-SERVER-URL-HERE"
+        "EXPO_PUBLIC_API_URL": "https://YOUR-API-SERVER-URL-HERE",
+        "EXPO_PUBLIC_FIREBASE_API_KEY": "AIzaSyB8jqupJUURshqD35rdImyrrbkVTDnXVpY",
+        "EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN": "nabihapp-a179b.firebaseapp.com",
+        "EXPO_PUBLIC_FIREBASE_PROJECT_ID": "nabihapp-a179b",
+        "EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET": "nabihapp-a179b.firebasestorage.app",
+        "EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID": "1046153433220",
+        "EXPO_PUBLIC_FIREBASE_APP_ID": "1:1046153433220:android:bf8ecaa29575971626b2d1",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "1046153433220-mv87p850ou6kb1a81qis4jq6jepg9tep.apps.googleusercontent.com"
       }
     },
     "preview": {
@@ -22,7 +29,14 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://YOUR-API-SERVER-URL-HERE"
+        "EXPO_PUBLIC_API_URL": "https://YOUR-API-SERVER-URL-HERE",
+        "EXPO_PUBLIC_FIREBASE_API_KEY": "AIzaSyB8jqupJUURshqD35rdImyrrbkVTDnXVpY",
+        "EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN": "nabihapp-a179b.firebaseapp.com",
+        "EXPO_PUBLIC_FIREBASE_PROJECT_ID": "nabihapp-a179b",
+        "EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET": "nabihapp-a179b.firebasestorage.app",
+        "EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID": "1046153433220",
+        "EXPO_PUBLIC_FIREBASE_APP_ID": "1:1046153433220:android:bf8ecaa29575971626b2d1",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "1046153433220-mv87p850ou6kb1a81qis4jq6jepg9tep.apps.googleusercontent.com"
       }
     },
     "production": {
@@ -32,7 +46,14 @@
         "buildType": "app-bundle"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://YOUR-API-SERVER-URL-HERE"
+        "EXPO_PUBLIC_API_URL": "https://YOUR-API-SERVER-URL-HERE",
+        "EXPO_PUBLIC_FIREBASE_API_KEY": "AIzaSyB8jqupJUURshqD35rdImyrrbkVTDnXVpY",
+        "EXPO_PUBLIC_FIREBASE_AUTH_DOMAIN": "nabihapp-a179b.firebaseapp.com",
+        "EXPO_PUBLIC_FIREBASE_PROJECT_ID": "nabihapp-a179b",
+        "EXPO_PUBLIC_FIREBASE_STORAGE_BUCKET": "nabihapp-a179b.firebasestorage.app",
+        "EXPO_PUBLIC_FIREBASE_MESSAGING_SENDER_ID": "1046153433220",
+        "EXPO_PUBLIC_FIREBASE_APP_ID": "1:1046153433220:android:bf8ecaa29575971626b2d1",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "1046153433220-mv87p850ou6kb1a81qis4jq6jepg9tep.apps.googleusercontent.com"
       }
     }
   },
