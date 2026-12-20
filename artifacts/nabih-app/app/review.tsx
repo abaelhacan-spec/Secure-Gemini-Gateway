@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import colors from '@/constants/colors';
+import { SpeakButton } from '@/components/SpeakButton';
 import { getDueReviewWords, recordWordReview, type Word } from '@/src/db/database';
 import { buildPracticeSet, checkAnswer, type PracticeExercise } from '@/src/db/practiceExercises';
 
@@ -30,15 +31,42 @@ export default function ReviewScreen() {
   const [masteredCount, setMasteredCount] = useState(0);
   const [dueWords, setDueWords] = useState<Word[]>([]);
 
-  useEffect(() => {
-    async function load() {
+  // Loads the due words and (re)starts the session from the beginning.
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
       const words = await getDueReviewWords(30);
       setDueWords(words);
       setExercises(buildPracticeSet(words));
+      setIndex(0);
+      setSelected(null);
+      setFeedback(null);
+      setMasteredCount(0);
+    } finally {
       setLoading(false);
     }
-    load();
   }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  // Disabled while an answer is being recorded (feedback set), so a pending
+  // auto-advance can never run against a freshly reloaded list.
+  const refreshButton = (
+    <Pressable
+      onPress={() => {
+        Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        load();
+      }}
+      disabled={!!feedback}
+      accessibilityRole="button"
+      accessibilityLabel="تحديث"
+      style={[styles.closeBtn, { opacity: feedback ? 0.4 : 1 }]}
+    >
+      <Feather name="refresh-cw" size={20} color={theme.text} />
+    </Pressable>
+  );
 
   const current = exercises[index];
 
@@ -74,6 +102,7 @@ export default function ReviewScreen() {
           <Pressable onPress={() => router.back()} style={styles.closeBtn}>
             <Feather name="x" size={24} color={theme.text} />
           </Pressable>
+          {refreshButton}
         </View>
         <View style={styles.completeWrap}>
           <Text style={{ fontSize: 56 }}>✅</Text>
@@ -101,10 +130,24 @@ export default function ReviewScreen() {
           <Pressable style={[styles.nextBtn, { backgroundColor: theme.primary }]} onPress={() => router.back()}>
             <Text style={styles.nextBtnText}>العودة للرئيسية</Text>
           </Pressable>
+          <Pressable style={styles.refreshLink} onPress={load}>
+            <Feather name="refresh-cw" size={16} color={theme.primary} />
+            <Text style={[styles.refreshLinkText, { color: theme.primary }]}>تحديث القائمة</Text>
+          </Pressable>
         </View>
       </View>
     );
   }
+
+  // What the speaker button reads. Hidden when it would give the answer away
+  // (Arabic → English and fill-in-the-blank) until the answer is revealed.
+  const speakText = !current
+    ? null
+    : current.type === 'choose-meaning'
+      ? current.word
+      : feedback
+        ? (current.type === 'reorder' ? current.correctAnswer : current.word)
+        : null;
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background }]}>
@@ -113,7 +156,7 @@ export default function ReviewScreen() {
           <Feather name="x" size={24} color={theme.text} />
         </Pressable>
         <Text style={[styles.title, { color: theme.text }]}>مراجعة اليوم</Text>
-        <View style={{ width: 40 }} />
+        {refreshButton}
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
@@ -122,6 +165,14 @@ export default function ReviewScreen() {
         {current && (
           <View style={[styles.exerciseCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
             <Text style={[styles.exercisePrompt, { color: theme.text }]}>{current.prompt}</Text>
+            {!!speakText && (
+              <SpeakButton
+                text={speakText}
+                id={`review-${current.id}-${current.type === 'choose-meaning' ? 'q' : 'a'}`}
+                size={18}
+                style={styles.speakBtn}
+              />
+            )}
 
             {current.options ? (
               <View style={styles.optionsWrap}>
@@ -189,6 +240,9 @@ const styles = StyleSheet.create({
   optionsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center' },
   optionBtn: { borderWidth: 1.5, borderRadius: colors.radius, paddingHorizontal: 16, paddingVertical: 12, minWidth: '45%', alignItems: 'center' },
   checkBtn: { borderRadius: colors.radius, paddingVertical: 14, paddingHorizontal: 16, alignItems: 'center' },
+  speakBtn: { alignSelf: 'center' },
+  refreshLink: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8 },
+  refreshLinkText: { fontSize: 14, fontFamily: 'Inter_500Medium' },
   completeWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, gap: 16 },
   completeTitle: { fontSize: 24, fontFamily: 'Inter_700Bold', textAlign: 'center' },
   completeSub: { fontSize: 15, fontFamily: 'Inter_400Regular', textAlign: 'center', lineHeight: 24 },

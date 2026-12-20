@@ -32,15 +32,22 @@ export default function RecallScreen() {
   const [details, setDetails] = useState<CachedWordExplanation | null>(null);
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    (async () => {
-      try {
-        setQueue(await getDueRecallEntries(30));
-      } finally {
-        setLoading(false);
-      }
-    })();
+  // Loads the due words and (re)starts the session from the beginning.
+  const loadQueue = useCallback(async () => {
+    setLoading(true);
+    try {
+      setQueue(await getDueRecallEntries(30));
+      setPosition(0);
+      setReviewedCount(0);
+      setRevealed(false);
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadQueue();
+  }, [loadQueue]);
 
   const current = queue[position];
 
@@ -93,7 +100,18 @@ export default function RecallScreen() {
         <Feather name="x" size={24} color={theme.text} />
       </Pressable>
       <Text style={[styles.title, { color: theme.text }]}>Nabih Recall</Text>
-      <View style={{ width: 40 }} />
+      <Pressable
+        onPress={() => {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          loadQueue();
+        }}
+        disabled={saving}
+        accessibilityRole="button"
+        accessibilityLabel="تحديث"
+        style={[styles.closeBtn, { opacity: saving ? 0.4 : 1 }]}
+      >
+        <Feather name="refresh-cw" size={20} color={theme.text} />
+      </Pressable>
     </View>
   );
 
@@ -134,6 +152,10 @@ export default function RecallScreen() {
           </Text>
           <Pressable style={[styles.primaryBtn, { backgroundColor: theme.primary }]} onPress={() => router.back()}>
             <Text style={styles.primaryBtnText}>العودة</Text>
+          </Pressable>
+          <Pressable style={styles.refreshLink} onPress={loadQueue}>
+            <Feather name="refresh-cw" size={16} color={theme.primary} />
+            <Text style={[styles.refreshLinkText, { color: theme.primary }]}>تحديث القائمة</Text>
           </Pressable>
         </View>
       </View>
@@ -230,6 +252,8 @@ const styles = StyleSheet.create({
   gradeBtn: { flex: 1, borderRadius: colors.radius, paddingVertical: 12, alignItems: 'center', gap: 2 },
   gradeLabel: { fontSize: 13, fontFamily: 'Inter_700Bold', textAlign: 'center' },
   gradeInterval: { fontSize: 11, fontFamily: 'Inter_500Medium', opacity: 0.8 },
+  refreshLink: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8 },
+  refreshLinkText: { fontSize: 14, fontFamily: 'Inter_500Medium' },
   completeWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 24, gap: 16 },
   completeTitle: { fontSize: 24, fontFamily: 'Inter_700Bold', textAlign: 'center' },
   completeSub: { fontSize: 15, fontFamily: 'Inter_400Regular', textAlign: 'center', lineHeight: 24 },
