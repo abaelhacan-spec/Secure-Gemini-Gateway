@@ -14,6 +14,14 @@
       },
       "oauth_client": [
         {
+          "client_id": "1046153433220-71nd1lemrtje3kipoljnrh7rj4sf02pv.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.hussein.nabihapp",
+            "certificate_hash": "7795cff8346e58d7dde7ca2af8f2443502e79218"
+          }
+        },
+        {
           "client_id": "1046153433220-mv87p850ou6kb1a81qis4jq6jepg9tep.apps.googleusercontent.com",
           "client_type": 3
         }
