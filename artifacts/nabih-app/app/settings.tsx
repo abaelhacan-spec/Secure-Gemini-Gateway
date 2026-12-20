@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, TextInput, Pressable, useColorScheme,
-  KeyboardAvoidingView, Platform, Linking, Alert, ScrollView,
+  KeyboardAvoidingView, Platform, Linking, Alert, ScrollView, ActivityIndicator,
 } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import colors from '@/constants/colors';
+import { useApp } from '@/src/context/AppContext';
+import type { BackupSummary } from '@/src/cloud/backup';
 import { getGeminiApiKey, setGeminiApiKey, clearGeminiApiKey } from '@/lib/ai/apiKey';
 import {
   speak, getSpeechPrefs, loadSpeechPrefs, setSpeechPrefs, subscribeSpeechPrefs, getAccentStatus,
@@ -24,8 +26,43 @@ const SPEEDS = [
   { id: 'fast' as const, label: 'سريعة' },
 ];
 
+// The cloud module is loaded on demand (first tap) so Firebase and the Google
+// sign-in native module are never touched at app startup.
+const loadCloud = () => import('@/src/cloud/backup');
+
+function cloudErrorMessage(e: any): string {
+  const code: string = String(e?.code ?? '');
+  const msg: string = String(e?.message ?? '');
+  if (msg === 'not-configured') {
+    return 'إعدادات Firebase غير مكتملة في هذه النسخة من التطبيق. تأكد من متغيرات EXPO_PUBLIC_FIREBASE_* و EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID.';
+  }
+  if (code.includes('permission-denied')) {
+    return 'تم رفض الوصول من Firestore. راجع قواعد الأمان (Rules) في مشروع Firebase.';
+  }
+  if (code.includes('network') || code.includes('unavailable') || msg.toLowerCase().includes('network')) {
+    return 'تعذّر الاتصال بالإنترنت. تحقق من الاتصال وحاول مرة أخرى.';
+  }
+  if (code === 'PLAY_SERVICES_NOT_AVAILABLE') {
+    return 'خدمات Google Play غير متوفرة أو تحتاج إلى تحديث على هذا الجهاز.';
+  }
+  if (code === 'DEVELOPER_ERROR' || msg.includes('DEVELOPER_ERROR') || code === '10') {
+    return 'خطأ في إعداد تسجيل الدخول بحساب Google (بصمة SHA-1 أو Web Client ID). راجع إعدادات Firebase.';
+  }
+  return 'حدث خطأ غير متوقع. حاول مرة أخرى.';
+}
+
+function summaryText(s: BackupSummary): string {
+  return [
+    `أيام الاستخدام: ${s.usageDays}`,
+    `الدروس المكتملة: ${s.completedLessons}`,
+    `الكلمات (الشرح المحفوظ): ${s.words}`,
+    `أيام التتابع: ${s.streakDays}`,
+  ].join('\n');
+}
+
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
+  const { refreshProfile } = useApp();
   const colorScheme = useColorScheme();
   const theme = colorScheme === 'dark' ? colors.dark : colors.light;
 
@@ -35,6 +72,7 @@ export default function SettingsScreen() {
   const [saving, setSaving] = useState(false);
   const [speechPrefs, setSpeechPrefsState] = useState<SpeechPrefs>(getSpeechPrefs());
   const [accentStatus, setAccentStatus] = useState<AccentStatus>('unknown');
+  const [cloudBusy, setCloudBusy] = useState<'backup' | 'restore' | null>(null);
 
   useEffect(() => {
     loadSpeechPrefs().then(setSpeechPrefsState);
@@ -87,6 +125,50 @@ export default function SettingsScreen() {
       },
     ]);
   }, []);
+
+  const handleBackup = useCallback(async () => {
+    if (cloudBusy) return;
+    setCloudBusy('backup');
+    try {
+      const { backupToCloud } = await loadCloud();
+      const summary = await backupToCloud();
+      Alert.alert('تم النسخ الاحتياطي', summaryText(summary));
+    } catch (e: any) {
+      if (e?.message !== 'cancelled') Alert.alert('تعذّر النسخ الاحتياطي', cloudErrorMessage(e));
+    } finally {
+      setCloudBusy(null);
+    }
+  }, [cloudBusy]);
+
+  const runRestore = useCallback(async () => {
+    setCloudBusy('restore');
+    try {
+      const { restoreFromCloud } = await loadCloud();
+      const summary = await restoreFromCloud();
+      if (!summary) {
+        Alert.alert('لا توجد نسخة احتياطية', 'لم يتم العثور على نسخة احتياطية لهذا الحساب بعد.');
+        return;
+      }
+      await refreshProfile();
+      Alert.alert('تمت الاستعادة', summaryText(summary));
+    } catch (e: any) {
+      if (e?.message !== 'cancelled') Alert.alert('تعذّرت الاستعادة', cloudErrorMessage(e));
+    } finally {
+      setCloudBusy(null);
+    }
+  }, [refreshProfile]);
+
+  const handleRestore = useCallback(() => {
+    if (cloudBusy) return;
+    Alert.alert(
+      'استعادة النسخة الاحتياطية',
+      'سيتم دمج بياناتك المحفوظة في السحابة مع بيانات هذا الجهاز دون حذف أي شيء موجود عليه.',
+      [
+        { text: 'إلغاء', style: 'cancel' },
+        { text: 'استعادة', onPress: runRestore },
+      ]
+    );
+  }, [cloudBusy, runRestore]);
 
   return (
     <KeyboardAvoidingView
@@ -208,6 +290,41 @@ export default function SettingsScreen() {
           <Feather name="volume-2" size={16} color={theme.primary} />
           <Text style={[styles.testBtnText, { color: theme.primary }]}>جرّب الصوت</Text>
         </Pressable>
+
+        <Text style={[styles.sectionTitle, styles.sectionSpaced, { color: theme.text }]}>النسخ الاحتياطي السحابي</Text>
+        <Text style={[styles.sectionDesc, { color: theme.textSecondary }]}>
+          احفظ تقدّمك (أيام الاستخدام والدروس المكتملة والتتابع وشرح الكلمات) في حسابك على Google، واستعده لاحقًا على هذا الجهاز أو جهاز جديد. لا يتم أي شيء تلقائيًا؛ كل عملية تبدأ بضغطتك فقط، ولا يُحفظ مفتاح Gemini في السحابة.
+        </Text>
+
+        <Pressable
+          style={[styles.saveBtn, styles.cloudBtn, { backgroundColor: theme.primary, opacity: cloudBusy ? 0.7 : 1 }]}
+          onPress={handleBackup}
+          disabled={!!cloudBusy}
+        >
+          {cloudBusy === 'backup' ? (
+            <ActivityIndicator color="#FFFFFF" />
+          ) : (
+            <Feather name="upload-cloud" size={18} color="#FFFFFF" />
+          )}
+          <Text style={styles.saveBtnText}>
+            {cloudBusy === 'backup' ? 'جارٍ النسخ...' : 'نسخ احتياطي إلى السحابة'}
+          </Text>
+        </Pressable>
+
+        <Pressable
+          style={[styles.testBtn, styles.cloudBtn, { borderColor: theme.primary, opacity: cloudBusy ? 0.7 : 1 }]}
+          onPress={handleRestore}
+          disabled={!!cloudBusy}
+        >
+          {cloudBusy === 'restore' ? (
+            <ActivityIndicator color={theme.primary} />
+          ) : (
+            <Feather name="download-cloud" size={18} color={theme.primary} />
+          )}
+          <Text style={[styles.testBtnText, { color: theme.primary }]}>
+            {cloudBusy === 'restore' ? 'جارٍ الاستعادة...' : 'استعادة من السحابة'}
+          </Text>
+        </Pressable>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -255,4 +372,5 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderRadius: 12, paddingVertical: 12, marginTop: 4,
   },
   testBtnText: { fontSize: 15, fontFamily: 'Inter_600SemiBold' },
+  cloudBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
 });
