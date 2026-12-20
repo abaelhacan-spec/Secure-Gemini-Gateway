@@ -188,6 +188,51 @@ export async function markLessonCompleted(n: number): Promise<void> {
   }
 }
 
+// ─── Cloud backup helpers ───────────────────────────────────────────────────
+// Used by src/cloud/backup.ts. Progress is only ever MERGED (union), so a
+// restore can never remove a usage day or a completed lesson that already
+// exists on this device.
+
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function cleanDays(raw: unknown): string[] {
+  return Array.isArray(raw)
+    ? raw.filter((d): d is string => typeof d === 'string' && DAY_RE.test(d))
+    : [];
+}
+
+function cleanCompleted(raw: unknown): number[] {
+  return Array.isArray(raw)
+    ? raw.filter((n): n is number => Number.isInteger(n) && n >= 1 && n <= TOTAL_LESSONS)
+    : [];
+}
+
+/** Local progress in the shape stored in the cloud backup. */
+export async function exportLessonProgress(): Promise<{ usageDays: string[]; completed: number[] }> {
+  const [days, completed] = await Promise.all([getUsageDays(), getCompletedLessons()]);
+  return {
+    usageDays: Array.from(new Set(cleanDays(days))).sort(),
+    completed: Array.from(new Set(cleanCompleted(completed))).sort((a, b) => a - b),
+  };
+}
+
+/** Merges progress coming from the cloud into the local one (union) and
+ * returns the resulting totals. Invalid values in `incoming` are ignored. */
+export async function mergeLessonProgress(
+  incoming: { usageDays?: unknown; completed?: unknown }
+): Promise<{ usageDays: number; completed: number }> {
+  const [localDays, localCompleted] = await Promise.all([getUsageDays(), getCompletedLessons()]);
+
+  const days = Array.from(new Set([...cleanDays(localDays), ...cleanDays(incoming.usageDays)])).sort();
+  const completed = Array.from(
+    new Set([...cleanCompleted(localCompleted), ...cleanCompleted(incoming.completed)])
+  ).sort((a, b) => a - b);
+
+  await AsyncStorage.setItem(USAGE_DAYS_KEY, JSON.stringify(days));
+  await AsyncStorage.setItem(COMPLETED_KEY, JSON.stringify(completed));
+  return { usageDays: days.length, completed: completed.length };
+}
+
 // ─── Combined view for the lessons list screen ─────────────────────────────
 
 export interface LessonStatus {
