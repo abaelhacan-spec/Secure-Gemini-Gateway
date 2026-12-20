@@ -1,7 +1,9 @@
 /**
  * Nabih Recall — independent spaced-repetition system built on FSRS (ts-fsrs).
  *
- * - 100% local: SQLite only, no Gemini, no network.
+ * - Local SQLite storage. The only network call is the optional "new sentence"
+ *   button of the Recall screen (Gemini); its sentences are kept in their own
+ *   table (recall_examples) and never touch the lesson sentences.
  * - Separate from the legacy fixed-interval review (words.next_review_at):
  *   this file never reads or writes the legacy columns.
  * - One row per word (deduplicated by lower-cased English word). Meanings and
@@ -53,6 +55,13 @@ function ensureSchema(): Promise<void> {
           word_key TEXT NOT NULL,
           rating INTEGER NOT NULL,
           reviewed_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS recall_examples (
+          word_key TEXT PRIMARY KEY,
+          examples TEXT NOT NULL,
+          example_translations TEXT NOT NULL DEFAULT '[]',
+          updated_at TEXT NOT NULL
         );
       `)
       .catch((e) => {
@@ -169,6 +178,47 @@ export async function getRecallStats(): Promise<{ dueCount: number; totalCount: 
   );
   const total = await db.getFirstAsync<{ c: number }>('SELECT COUNT(*) AS c FROM recall_cards');
   return { dueCount: due?.c ?? 0, totalCount: total?.c ?? 0 };
+}
+
+// ─── Recall-only example sentences ────────────────────────────────────────────
+// Sentences fetched from the Recall screen are stored here, separately from the
+// lesson sentences (words.explanation_cache). Regenerating in Recall never
+// changes the lessons, and regenerating in a lesson never changes Recall once
+// it has its own sentences.
+
+export interface RecallExamples {
+  examples: string[];
+  exampleTranslations: string[];
+}
+
+function parseStringArray(json: string | null): string[] {
+  try {
+    const v = json ? JSON.parse(json) : [];
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function getRecallExamples(wordKey: string): Promise<RecallExamples | null> {
+  await ensureSchema();
+  const row = await getDb().getFirstAsync<{ examples: string; example_translations: string }>(
+    'SELECT examples, example_translations FROM recall_examples WHERE word_key = ?',
+    [wordKey]
+  );
+  if (!row) return null;
+  const examples = parseStringArray(row.examples);
+  if (examples.length === 0) return null;
+  return { examples, exampleTranslations: parseStringArray(row.example_translations) };
+}
+
+export async function saveRecallExamples(wordKey: string, data: RecallExamples): Promise<void> {
+  await ensureSchema();
+  await getDb().runAsync(
+    `INSERT OR REPLACE INTO recall_examples (word_key, examples, example_translations, updated_at)
+     VALUES (?, ?, ?, ?)`,
+    [wordKey, JSON.stringify(data.examples), JSON.stringify(data.exampleTranslations), new Date().toISOString()]
+  );
 }
 
 // ─── Scheduling ───────────────────────────────────────────────────────────────
