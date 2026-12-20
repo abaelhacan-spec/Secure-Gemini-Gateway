@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "1046153433220",
+    "project_id": "nabihapp-a179b",
+    "storage_bucket": "nabihapp-a179b.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1046153433220:android:bf8ecaa29575971626b2d1",
+        "android_client_info": {
+          "package_name": "com.hussein.nabihapp"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "1046153433220-mv87p850ou6kb1a81qis4jq6jepg9tep.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB8jqupJUURshqD35rdImyrrbkVTDnXVpY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1046153433220-mv87p850ou6kb1a81qis4jq6jepg9tep.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
