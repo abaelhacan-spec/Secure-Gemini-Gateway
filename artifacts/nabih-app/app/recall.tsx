@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, Pressable, useColorScheme, ScrollView, ActivityIndicator,
 } from 'react-native';
@@ -9,11 +9,24 @@ import * as Haptics from 'expo-haptics';
 import { Rating } from 'ts-fsrs';
 import colors from '@/constants/colors';
 import { SpeakButton } from '@/components/SpeakButton';
+import { useApp } from '@/src/context/AppContext';
+import { useAiWordExplain, useAiTranslateExamples } from '@/lib/ai/hooks';
 import { getCachedWordExplanation, type CachedWordExplanation } from '@/src/db/database';
 import {
   getDueRecallEntries, previewRecall, reviewRecallEntry, formatRecallInterval,
-  type RecallEntry, type RecallGrade,
+  getRecallExamples, saveRecallExamples,
+  type RecallEntry, type RecallGrade, type RecallExamples,
 } from '@/src/db/recall';
+
+const REGEN_FAILED_MSG = 'تعذّر توليد جملة جديدة الآن، أبقينا لك الجملة السابقة ✓';
+
+function cleanStrings(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((v): v is string => typeof v === 'string')
+    .map((v) => v.trim())
+    .filter((v) => v.length > 0);
+}
 
 /**
  * Nabih Recall — FSRS-based review session. Works fully offline: the word's
@@ -30,7 +43,14 @@ export default function RecallScreen() {
   const [reviewedCount, setReviewedCount] = useState(0);
   const [revealed, setRevealed] = useState(false);
   const [details, setDetails] = useState<CachedWordExplanation | null>(null);
+  // Sentences fetched from this screen. Stored apart from the lesson sentences.
+  const [recallExamples, setRecallExamples] = useState<RecallExamples | null>(null);
   const [saving, setSaving] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
+  const [regenNotice, setRegenNotice] = useState<string | null>(null);
+  const { buildMemorySnapshot } = useApp();
+  const wordMutation = useAiWordExplain();
+  const translateMutation = useAiTranslateExamples();
 
   // Loads the due words and (re)starts the session from the beginning.
   const loadQueue = useCallback(async () => {
@@ -51,6 +71,22 @@ export default function RecallScreen() {
 
   const current = queue[position];
 
+  // Guards against a slow Gemini answer landing on a different card.
+  const activeKeyRef = useRef<string | undefined>(current?.wordKey);
+  activeKeyRef.current = current?.wordKey;
+
+  // A new card starts clean: no leftover spinner or notice from the previous one.
+  useEffect(() => {
+    setRegenerating(false);
+    setRegenNotice(null);
+  }, [current?.wordKey]);
+
+  useEffect(() => {
+    if (!regenNotice) return;
+    const t = setTimeout(() => setRegenNotice(null), 4000);
+    return () => clearTimeout(t);
+  }, [regenNotice]);
+
   // Load the stored meaning/example for the current word (local only).
   useEffect(() => {
     let cancelled = false;
@@ -61,6 +97,20 @@ export default function RecallScreen() {
     });
     return () => { cancelled = true; };
   }, [current?.wordKey]);
+
+  // Recall's own sentences (if the user fetched some) win over the lesson ones.
+  useEffect(() => {
+    let cancelled = false;
+    setRecallExamples(null);
+    if (!current?.wordKey) return;
+    getRecallExamples(current.wordKey)
+      .then((r) => { if (!cancelled) setRecallExamples(r); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [current?.wordKey]);
+
+  const shownExamples = recallExamples?.examples ?? details?.examples ?? [];
+  const shownTranslations = recallExamples ? recallExamples.exampleTranslations : details?.exampleTranslations;
 
   const preview = useMemo(() => (current ? previewRecall(current.card) : null), [current?.wordKey, revealed]);
 
@@ -86,6 +136,53 @@ export default function RecallScreen() {
       setSaving(false);
     }
   }, [current, saving]);
+
+  /** "جملة جديدة" — asks Gemini for new example sentences for this word and
+   * stores them ONLY for Recall (table recall_examples). The lesson sentences
+   * are never read-modified-written here. New sentences replace the shown ones
+   * only if they are usable and different; otherwise nothing changes.
+   * Separate from the header refresh button, which only reloads the queue. */
+  const handleNewSentence = useCallback(async () => {
+    if (!current || regenerating) return;
+    const { wordKey, word } = current;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setRegenNotice(null);
+    setRegenerating(true);
+    let notice: string | null = REGEN_FAILED_MSG;
+    try {
+      const memory = await buildMemorySnapshot();
+      const res: any = await wordMutation.mutateAsync({ data: { word, userMemory: memory } });
+      const examples = cleanStrings(res?.examples);
+      const norm = (x: string) => x.trim().toLowerCase();
+      const old = new Set([...shownExamples, ...(details?.examples ?? [])].map(norm));
+      const different = examples.some((e) => !old.has(norm(e)));
+
+      if (examples.length >= 1 && different) {
+        let exampleTranslations = cleanStrings(res?.exampleTranslations);
+        const needed = Math.min(2, examples.length);
+        if (exampleTranslations.length < needed) {
+          try {
+            const tr = await translateMutation.mutateAsync({ data: { sentences: examples.slice(0, needed) } });
+            const t = cleanStrings(tr?.translations);
+            exampleTranslations = t.length >= needed ? t : [];
+          } catch {
+            exampleTranslations = [];
+          }
+        }
+        const next: RecallExamples = { examples, exampleTranslations };
+        await saveRecallExamples(wordKey, next);
+        if (activeKeyRef.current === wordKey) setRecallExamples(next);
+        notice = null;
+      }
+    } catch {
+      // Keep the previous sentences (nothing was saved).
+    } finally {
+      if (activeKeyRef.current === wordKey) {
+        setRegenerating(false);
+        setRegenNotice(notice);
+      }
+    }
+  }, [current, regenerating, shownExamples, details, buildMemorySnapshot, wordMutation, translateMutation]);
 
   const buttons: { grade: RecallGrade; label: string; bg: string; fg: string }[] = [
     { grade: Rating.Again, label: 'لم أتذكر', bg: theme.dangerSoft, fg: theme.danger },
@@ -192,15 +289,44 @@ export default function RecallScreen() {
               {!!details?.definition && (
                 <Text style={[styles.definition, { color: theme.textSecondary }]}>{details.definition}</Text>
               )}
-              {!!details?.examples?.[0] && (
+              {!!shownExamples[0] && (
                 <View style={[styles.exampleBox, { borderLeftColor: theme.primary }]}>
-                  <Text style={[styles.exampleText, { color: theme.text }]}>"{details.examples[0]}"</Text>
-                  {!!details.exampleTranslations?.[0] && (
+                  <Text style={[styles.exampleText, { color: theme.text }]}>"{shownExamples[0]}"</Text>
+                  {!!shownTranslations?.[0] && (
                     <Text style={[styles.exampleTrans, { color: theme.textSecondary }]}>
-                      {details.exampleTranslations[0]}
+                      {shownTranslations[0]}
                     </Text>
                   )}
                 </View>
+              )}
+
+              <View style={styles.sentenceActions}>
+                {!!shownExamples[0] && (
+                  <SpeakButton
+                    text={shownExamples[0]}
+                    id={`recall-ex-${current.wordKey}-${shownExamples[0].length}`}
+                    size={18}
+                  />
+                )}
+                <Pressable
+                    onPress={handleNewSentence}
+                    disabled={regenerating}
+                    accessibilityRole="button"
+                    accessibilityLabel="جملة جديدة"
+                    style={[styles.newSentenceBtn, { backgroundColor: theme.primarySoft, opacity: regenerating ? 0.7 : 1 }]}
+                  >
+                    {regenerating ? (
+                      <ActivityIndicator size="small" color={theme.primary} />
+                    ) : (
+                      <Feather name="refresh-ccw" size={16} color={theme.primary} />
+                    )}
+                    <Text style={[styles.newSentenceText, { color: theme.primary }]}>
+                      {regenerating ? 'جارٍ التوليد...' : 'جملة جديدة'}
+                    </Text>
+                </Pressable>
+              </View>
+              {!!regenNotice && (
+                <Text style={[styles.regenNotice, { color: theme.warning }]}>{regenNotice}</Text>
               )}
             </View>
           )}
@@ -248,6 +374,10 @@ const styles = StyleSheet.create({
   exampleBox: { borderLeftWidth: 3, paddingLeft: 12, gap: 4, alignSelf: 'stretch' },
   exampleText: { fontSize: 15, fontFamily: 'Inter_500Medium', lineHeight: 24 },
   exampleTrans: { fontSize: 14, fontFamily: 'Inter_400Regular', lineHeight: 22, textAlign: 'right', writingDirection: 'rtl' },
+  sentenceActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
+  newSentenceBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 18 },
+  newSentenceText: { fontSize: 13, fontFamily: 'Inter_600SemiBold' },
+  regenNotice: { fontSize: 12, fontFamily: 'Inter_400Regular', textAlign: 'center' },
   gradeRow: { flexDirection: 'row', gap: 8 },
   gradeBtn: { flex: 1, borderRadius: colors.radius, paddingVertical: 12, alignItems: 'center', gap: 2 },
   gradeLabel: { fontSize: 13, fontFamily: 'Inter_700Bold', textAlign: 'center' },
