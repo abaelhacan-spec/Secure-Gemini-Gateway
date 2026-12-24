@@ -8,6 +8,7 @@
 
 // ─── Shared types ──────────────────────────────────────────────────────────
 
+import { senseRules } from '../../src/db/wordSense';
 export interface UserMemorySnapshot {
   userLevel: string;
   goal: string;
@@ -85,7 +86,7 @@ export function buildWordExplainPrompt(word: string, userMemory: UserMemorySnaps
 ${serializeMemory(userMemory)}
 
 Task: Explain the word "${word}" to this student.
-
+${senseRules(word)}
 Rules:
 - Definition must be simple, for ${userMemory.userLevel} level.
 - Provide 2 example sentences using vocabulary no higher than ${userMemory.userLevel} level.
