@@ -27,6 +27,7 @@ import {
 import { enrollRecallWord } from '@/src/db/recall';
 import { useApp } from '@/src/context/AppContext';
 import { useAiWordExplain, useAiSentenceCorrect, useAiExerciseGenerate, useAiTranslateExamples } from '@/lib/ai/hooks';
+import { getSenseKey } from '@/src/db/wordSense';
 
 const { width } = Dimensions.get('window');
 const CARD_WIDTH = width - 48;
@@ -43,6 +44,7 @@ interface Explanation {
   /** Arabic translation of each example, same order. Missing on older stored words. */
   exampleTranslations?: string[];
   tip: string | null;
+  senseKey?: string;
 }
 
 interface SentenceResult {
@@ -301,6 +303,7 @@ function LearnStage({
         examples,
         exampleTranslations: cleanStrings(raw.exampleTranslations),
         tip: typeof raw.tip === 'string' && raw.tip.trim() ? raw.tip : null,
+        senseKey: getSenseKey(word.word),
       };
     } catch {
       return null;
@@ -361,21 +364,21 @@ function LearnStage({
 
     // 1) Reuse sentences already generated and stored on the device.
     const cached = await getCachedWordExplanation(wordId);
-    if (cached) {
+    if (cached && cached.senseKey === getSenseKey(currentWord.word)) {
       if (activeWordIdRef.current === wordId) setExplanation(cached);
       // Older stored words have no Arabic translation yet: add it once.
       if (!hasTranslations(cached)) void fillTranslations(wordId, cached);
       return;
     }
 
-    // 2) First time for this word: generate once, then store locally.
+    // 2) First time, or stored for an unspecified sense: generate, then store.
     const generated = await generateExplanation(currentWord);
     if (generated) {
       try { await saveWordExplanation(wordId, generated); } catch { /* still show it */ }
     }
     if (activeWordIdRef.current !== wordId) return;
     // Fallback is shown but NOT stored, so the next visit retries Gemini.
-    setExplanation(generated ?? fallbackExplanation(currentWord));
+    setExplanation(generated ?? cached ?? fallbackExplanation(currentWord));
     if (generated && !hasTranslations(generated)) void fillTranslations(wordId, generated);
   }, [phase, currentWord, module.id, generateExplanation, fillTranslations]);
 
