@@ -257,6 +257,8 @@ export interface CachedWordExplanation {
   /** Arabic translation of each example, same order. Absent on older rows. */
   exampleTranslations?: string[];
   tip: string | null;
+  /** Sense the explanation was generated for (see wordSense.ts). */
+  senseKey?: string;
 }
 
 /** Caches the AI-generated explanation for a word (definition, translation,
@@ -268,6 +270,7 @@ export async function saveWordExplanation(
   data: {
     definition: string; arabicTranslation: string; examples: string[];
     pronunciation?: string; tip?: string | null; exampleTranslations?: string[];
+    senseKey?: string;
   }
 ): Promise<void> {
   const db = getDb();
@@ -280,6 +283,7 @@ export async function saveWordExplanation(
       ? { exampleTranslations: data.exampleTranslations }
       : {}),
     tip: data.tip ?? null,
+    ...(data.senseKey ? { senseKey: data.senseKey } : {}),
   };
   await db.runAsync(
     'UPDATE words SET definition = ?, arabic_translation = ?, examples = ?, explanation_cache = ? WHERE id = ?',
