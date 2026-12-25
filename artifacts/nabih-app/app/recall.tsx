@@ -17,6 +17,7 @@ import {
   getRecallExamples, saveRecallExamples,
   type RecallEntry, type RecallGrade, type RecallExamples,
 } from '@/src/db/recall';
+import { hasTatoebaExample, TATOEBA_CREDIT } from '@/src/db/examples';
 
 const REGEN_FAILED_MSG = 'تعذّر توليد جملة جديدة الآن، أبقينا لك الجملة السابقة ✓';
 
@@ -27,6 +28,9 @@ function cleanStrings(value: unknown): string[] {
     .map((v) => v.trim())
     .filter((v) => v.length > 0);
 }
+
+/** Sentences already shown per word during this app run. */
+const shownSentences = new Map<string, Set<string>>();
 
 /**
  * Nabih Recall — FSRS-based review session. Works fully offline: the word's
@@ -151,7 +155,11 @@ export default function RecallScreen() {
     let notice: string | null = REGEN_FAILED_MSG;
     try {
       const memory = await buildMemorySnapshot();
-      const res: any = await wordMutation.mutateAsync({ data: { word, userMemory: memory } });
+      // Avoid the lesson's sentences and every one this card has shown.
+      const seen = shownSentences.get(wordKey) ?? new Set<string>();
+      [...(details?.examples ?? []), ...shownExamples.slice(0, 1)].forEach((s) => seen.add(s));
+      shownSentences.set(wordKey, seen);
+      const res: any = await wordMutation.mutateAsync({ data: { word, userMemory: memory, avoid: [...seen] } });
       const examples = cleanStrings(res?.examples);
       const norm = (x: string) => x.trim().toLowerCase();
       const old = new Set([...shownExamples, ...(details?.examples ?? [])].map(norm));
@@ -299,6 +307,9 @@ export default function RecallScreen() {
                   )}
                 </View>
               )}
+              {!!shownExamples[0] && hasTatoebaExample(current.word, [shownExamples[0]]) && (
+                <Text style={[styles.sourceCredit, { color: theme.muted }]}>{TATOEBA_CREDIT}</Text>
+              )}
 
               <View style={styles.sentenceActions}>
                 {!!shownExamples[0] && (
@@ -374,6 +385,7 @@ const styles = StyleSheet.create({
   exampleBox: { borderLeftWidth: 3, paddingLeft: 12, gap: 4, alignSelf: 'stretch' },
   exampleText: { fontSize: 15, fontFamily: 'Inter_500Medium', lineHeight: 24 },
   exampleTrans: { fontSize: 14, fontFamily: 'Inter_400Regular', lineHeight: 22, textAlign: 'right', writingDirection: 'rtl' },
+  sourceCredit: { fontSize: 11, fontFamily: 'Inter_400Regular', textAlign: 'center' },
   sentenceActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
   newSentenceBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 18 },
   newSentenceText: { fontSize: 13, fontFamily: 'Inter_600SemiBold' },
