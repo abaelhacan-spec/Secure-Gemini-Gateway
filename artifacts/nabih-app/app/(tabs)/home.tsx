@@ -2,20 +2,18 @@ import React, { useCallback, useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, Pressable, useColorScheme, RefreshControl,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import colors from '@/constants/colors';
+import { Rating } from 'ts-fsrs';
 import { useApp } from '@/src/context/AppContext';
-import { getMasteryStats } from '@/src/db/database';
-import { getRecallStats } from '@/src/db/recall';
-import { OXFORD_3000 } from '@/src/db/oxford3000';
+import { getRecallStats, syncLearnedWords, type RecallStats } from '@/src/db/recall';
 import {
   getCurrentLessonNumber, lessonIdFromNumber, getUnlockedLessonCount, TOTAL_LESSONS,
 } from '@/src/db/lessons';
 
-const TOTAL_OXFORD_WORDS = OXFORD_3000.length;
 
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
@@ -23,8 +21,7 @@ export default function HomeScreen() {
   const theme = colorScheme === 'dark' ? colors.dark : colors.light;
   const { currentModule, streakDays, updateStreak, refreshProfile } = useApp();
 
-  const [masteredCount, setMasteredCount] = useState(0);
-  const [dueReviewCount, setDueReviewCount] = useState(0);
+  const [recallStats, setRecallStats] = useState<RecallStats | null>(null);
   const [recallDue, setRecallDue] = useState(0);
   const [recallTotal, setRecallTotal] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
@@ -32,11 +29,10 @@ export default function HomeScreen() {
   const [unlockedLessonCount, setUnlockedLessonCount] = useState(1);
 
   const loadStats = useCallback(async () => {
-    const stats = await getMasteryStats();
-    setMasteredCount(stats.masteredCount);
-    setDueReviewCount(stats.dueReviewCount);
     try {
+      await syncLearnedWords();
       const recall = await getRecallStats();
+      setRecallStats(recall);
       setRecallDue(recall.dueCount);
       setRecallTotal(recall.totalCount);
     } catch {
@@ -53,8 +49,10 @@ export default function HomeScreen() {
     setUnlockedLessonCount(unlocked);
   }, []);
 
+  // Refresh counts every time the home tab is shown again.
+  useFocusEffect(useCallback(() => { loadStats(); }, [loadStats]));
+
   useEffect(() => {
-    loadStats();
     loadLessonProgress();
     updateStreak();
   }, []);
@@ -75,17 +73,11 @@ export default function HomeScreen() {
     router.push('/lessons');
   };
 
-  const handleStartReview = () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    router.push('/review');
-  };
-
   const handleStartRecall = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     router.push('/recall');
   };
 
-  const masteryPercent = TOTAL_OXFORD_WORDS > 0 ? Math.round((masteredCount / TOTAL_OXFORD_WORDS) * 1000) / 10 : 0;
   const todayDate = new Date().toLocaleDateString('ar-SA', { weekday: 'long', day: 'numeric', month: 'long' });
 
   return (
@@ -148,30 +140,6 @@ export default function HomeScreen() {
           </Pressable>
         </View>
 
-        {/* Today's reviews (spaced repetition) */}
-        <Pressable
-          style={({ pressed }) => [
-            styles.reviewCard,
-            {
-              backgroundColor: dueReviewCount > 0 ? theme.primarySoft : theme.surface,
-              borderColor: dueReviewCount > 0 ? theme.primary : theme.border,
-              opacity: pressed ? 0.9 : 1,
-            },
-          ]}
-          onPress={handleStartReview}
-        >
-          <View style={[styles.reviewIconWrap, { backgroundColor: dueReviewCount > 0 ? theme.primary : theme.border }]}>
-            <Feather name="rotate-cw" size={18} color={dueReviewCount > 0 ? '#FFFFFF' : theme.muted} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.reviewTitle, { color: theme.text }]}>مراجعات اليوم</Text>
-            <Text style={[styles.reviewSub, { color: theme.textSecondary }]}>
-              {dueReviewCount > 0 ? `${dueReviewCount} كلمة بحاجة لمراجعة سريعة` : 'لا توجد مراجعات مستحقة الآن'}
-            </Text>
-          </View>
-          {dueReviewCount > 0 && <Feather name="chevron-left" size={20} color={theme.primary} />}
-        </Pressable>
-
         {/* Nabih Recall (FSRS spaced repetition) */}
         <Pressable
           style={({ pressed }) => [
@@ -198,18 +166,20 @@ export default function HomeScreen() {
           {recallDue > 0 && <Feather name="chevron-left" size={20} color={theme.primary} />}
         </Pressable>
 
-        {/* Oxford 3000 mastery stats */}
+        {/* Words distributed by the latest Recall answer */}
         <View style={styles.statsRow}>
-          <View style={[styles.statCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <Feather name="trending-up" size={20} color={theme.primary} />
-            <Text style={[styles.statValue, { color: theme.text }]}>{masteryPercent}%</Text>
-            <Text style={[styles.statLabel, { color: theme.textSecondary }]}>نسبة إتقان Oxford 3000</Text>
-          </View>
-          <View style={[styles.statCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <Feather name="award" size={20} color={theme.warning} />
-            <Text style={[styles.statValue, { color: theme.text }]}>{masteredCount}</Text>
-            <Text style={[styles.statLabel, { color: theme.textSecondary }]}>كلمة متقنة من {TOTAL_OXFORD_WORDS}</Text>
-          </View>
+          {[
+            { label: 'جديدة', count: recallStats?.newCount, color: theme.textSecondary },
+            { label: 'لم أتذكر', count: recallStats?.byGrade[Rating.Again], color: '#EF4444' },
+            { label: 'بصعوبة', count: recallStats?.byGrade[Rating.Hard], color: theme.warning },
+            { label: 'جيدًا', count: recallStats?.byGrade[Rating.Good], color: theme.primary },
+            { label: 'سهلة جدًا', count: recallStats?.byGrade[Rating.Easy], color: '#22C55E' },
+          ].map((g) => (
+            <View key={g.label} style={[styles.statCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+              <Text style={[styles.statValue, { color: g.color }]}>{g.count ?? 0}</Text>
+              <Text style={[styles.statLabel, { color: theme.textSecondary }]}>{g.label}</Text>
+            </View>
+          ))}
         </View>
 
         {/* Quick actions — unchanged */}
@@ -285,11 +255,11 @@ const styles = StyleSheet.create({
   reviewTitle: { fontSize: 15, fontFamily: 'Inter_600SemiBold', textAlign: 'right' },
   reviewSub: { fontSize: 12, fontFamily: 'Inter_400Regular', textAlign: 'right', marginTop: 2 },
   statsRow: {
-    flexDirection: 'row', gap: 10, paddingHorizontal: 20, marginTop: 16,
+    flexDirection: 'row', gap: 6, paddingHorizontal: 20, marginTop: 16,
   },
   statCard: {
     flex: 1, borderWidth: 1, borderRadius: colors.radius,
-    padding: 14, alignItems: 'center', gap: 6,
+    paddingVertical: 12, paddingHorizontal: 2, alignItems: 'center', gap: 4,
   },
   statValue: { fontSize: 24, fontFamily: 'Inter_700Bold' },
   statLabel: { fontSize: 10, fontFamily: 'Inter_400Regular', textAlign: 'center' },

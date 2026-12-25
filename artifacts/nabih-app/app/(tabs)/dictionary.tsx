@@ -89,7 +89,6 @@ export default function DictionaryScreen() {
 
   const FILTERS = [
     { id: 'all', label: 'الكل' },
-    { id: 'mastered', label: '⭐ أتقنتها' },
     { id: 'needsReview', label: '🔁 مراجعة' },
     { id: 'learned', label: '📘 تعلّمتها' },
     { id: 'new', label: '🆕 جديدة' },
@@ -101,7 +100,7 @@ export default function DictionaryScreen() {
       <View style={[styles.header, { paddingTop: insets.top + 16, backgroundColor: theme.surface, borderBottomColor: theme.border }]}>
         <Text style={[styles.title, { color: theme.text }]}>قاموسي</Text>
         <Text style={[styles.sub, { color: theme.textSecondary }]}>
-          {words.length} كلمة • {words.filter((w) => w.lifecycleStage === 'mastered').length} أُتقنت
+          {words.length} كلمة
         </Text>
 
         {/* Search */}
