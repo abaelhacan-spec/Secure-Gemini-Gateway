@@ -17,11 +17,14 @@ export function getWordSense(word: string): WordSense | undefined {
   return SENSES.get(word.trim().toLowerCase());
 }
 
-/** Stored with cached explanations, so one made for another sense (or before
- * senses existed) is regenerated. Undefined for words outside the list. */
-export function getSenseKey(word: string): string | undefined {
+/** Bump when the explanation prompt changes, so cached ones are regenerated. */
+const PROMPT_VERSION = 'v2';
+
+/** Stored with cached explanations, so one made for another sense or by an
+ * older prompt is regenerated. */
+export function getSenseKey(word: string): string {
   const s = getWordSense(word);
-  return s ? `${s.pos}|${s.hint ?? ''}` : undefined;
+  return s ? `${PROMPT_VERSION}|${s.pos}|${s.hint ?? ''}` : PROMPT_VERSION;
 }
 
 export function senseRules(word: string): string {
