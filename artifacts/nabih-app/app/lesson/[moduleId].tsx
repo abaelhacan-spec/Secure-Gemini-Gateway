@@ -1042,7 +1042,7 @@ function CompleteStage({
 
       if (!alreadyCompleted) {
         // First time completing this lesson: every word enters the
-        // spaced-repetition queue now — first review is tomorrow.
+        // learned list (Nabih Recall handles the reviews).
         for (const w of module.words) {
           await completeInitialLearning(w.id);
         }
@@ -1079,7 +1079,7 @@ function CompleteStage({
       <Text style={[styles.completeSub, { color: theme.textSecondary }]}>
         {wasAlreadyCompleted
           ? `راجعت ${module.words.length} كلمة من هذا الدرس\nهذا لا يؤثر على جدول مراجعتك الذكي أو تقدّمك`
-          : `أتممت مراحل التعلّم والتدريب والكتابة لكلمات اليوم\nدخلت ${module.words.length} كلمات في جدول المراجعة الذكي`}
+          : `أتممت مراحل التعلّم والتدريب والكتابة لكلمات اليوم\nدخلت ${module.words.length} كلمات في Nabih Recall`}
       </Text>
       <View style={[styles.completeWords, { backgroundColor: theme.surface, borderColor: theme.border }]}>
         {module.words.map((w) => (
