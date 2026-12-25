@@ -28,6 +28,7 @@ import { enrollRecallWord } from '@/src/db/recall';
 import { useApp } from '@/src/context/AppContext';
 import { useAiWordExplain, useAiSentenceCorrect, useAiExerciseGenerate, useAiTranslateExamples } from '@/lib/ai/hooks';
 import { getSenseKey } from '@/src/db/wordSense';
+import { hasTatoebaExample, TATOEBA_CREDIT } from '@/src/db/examples';
 
 const { width } = Dimensions.get('window');
 const CARD_WIDTH = width - 48;
@@ -261,6 +262,8 @@ const REGEN_FAILED_MSG = 'تعذّر توليد جمل أفضل الآن، أع�
  * itself is never written to disk. */
 const sentenceUndoStack = new Map<string, Explanation[]>();
 const MAX_UNDO_PER_WORD = 20;
+/** Every sentence shown per word during this app run, so ↺ never repeats one. */
+const shownSentences = new Map<string, Set<string>>();
 
 // ─── Stage 1: Learn ───────────────────────────────────────────────────────────
 
@@ -289,10 +292,10 @@ function LearnStage({
   /** Calls Gemini for a word. Returns null on failure or unusable output.
    * It does NOT save anything: the caller decides whether the result is
    * good enough to replace what is stored on the device. */
-  const generateExplanation = useCallback(async (word: SeedWord): Promise<Explanation | null> => {
+  const generateExplanation = useCallback(async (word: SeedWord, avoid: string[] = []): Promise<Explanation | null> => {
     try {
       const memory = await buildMemorySnapshot();
-      const result = await wordMutation.mutateAsync({ data: { word: word.word, userMemory: memory } });
+      const result = await wordMutation.mutateAsync({ data: { word: word.word, userMemory: memory, avoid } });
       const raw = result as Partial<Explanation>;
       const examples = cleanStrings(raw.examples);
       if (examples.length === 0) return null;
@@ -393,7 +396,10 @@ function LearnStage({
     setRegenNotice(null);
     setRegenerating(true);
 
-    const generated = await generateExplanation(currentWord);
+    const seen = shownSentences.get(wordId) ?? new Set<string>();
+    previous.examples.forEach((s) => seen.add(s));
+    shownSentences.set(wordId, seen);
+    const generated = await generateExplanation(currentWord, [...seen]);
     let finalExp: Explanation = previous;
     let notice: string | null = REGEN_FAILED_MSG;
 
@@ -586,6 +592,9 @@ function LearnStage({
                       <SpeakButton text={ex} id={`ex-${currentWord?.id}-${i}-${ex.length}`} />
                     </View>
                   ))}
+                  {hasTatoebaExample(currentWord?.word ?? '', explanation.examples.slice(0, 2)) && (
+                    <Text style={[styles.sourceCredit, { color: theme.muted }]}>{TATOEBA_CREDIT}</Text>
+                  )}
                   {explanation.tip && (
                     <View style={[styles.tipBox, { backgroundColor: theme.primarySoft }]}>
                       <Text style={[styles.tipText, { color: theme.primary }]}>💡 {explanation.tip}</Text>
@@ -1147,6 +1156,7 @@ const styles = StyleSheet.create({
   exampleRow: { borderLeftWidth: 3, paddingLeft: 12, flexDirection: 'row', alignItems: 'center', gap: 8 },
   exampleBody: { flex: 1, gap: 4 },
   exampleText: { fontSize: 14, fontFamily: 'Inter_400Regular', fontStyle: 'italic', lineHeight: 20 },
+  sourceCredit: { fontSize: 11, fontFamily: 'Inter_400Regular', textAlign: 'center' },
   exampleTranslation: { fontSize: 14, fontFamily: 'Inter_400Regular', lineHeight: 22, textAlign: 'right', writingDirection: 'rtl' },
   regenNotice: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
