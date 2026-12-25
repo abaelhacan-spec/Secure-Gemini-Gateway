@@ -4,8 +4,7 @@
  * - Local SQLite storage. The only network call is the optional "new sentence"
  *   button of the Recall screen (Gemini); its sentences are kept in their own
  *   table (recall_examples) and never touch the lesson sentences.
- * - Separate from the legacy fixed-interval review (words.next_review_at):
- *   this file never reads or writes the legacy columns.
+ * - The only review system.
  * - One row per word (deduplicated by lower-cased English word). Meanings and
  *   learning contexts are merged into the same row instead of duplicating it.
  * - The FSRS card is stored as JSON, so the table does not depend on the
@@ -56,6 +55,8 @@ function ensureSchema(): Promise<void> {
           rating INTEGER NOT NULL,
           reviewed_at TEXT NOT NULL
         );
+
+        CREATE INDEX IF NOT EXISTS idx_recall_logs_word ON recall_logs (word_key, reviewed_at);
 
         CREATE TABLE IF NOT EXISTS recall_examples (
           word_key TEXT PRIMARY KEY,
@@ -169,7 +170,31 @@ export async function getDueRecallEntries(limit = 30): Promise<RecallEntry[]> {
   return rows.map(rowToEntry);
 }
 
-export async function getRecallStats(): Promise<{ dueCount: number; totalCount: number }> {
+/** Enrolls words finished in lessons that have no Recall card yet (for example
+ * those learned before Recall existed). Existing cards are left untouched. */
+export async function syncLearnedWords(): Promise<void> {
+  await ensureSchema();
+  const rows = await getDb().getAllAsync<{
+    id: string; word: string; arabic_translation: string | null; module_id: string;
+  }>(
+    `SELECT id, word, arabic_translation, module_id FROM words
+     WHERE lifecycle_stage IN ('learned', 'mastered')
+       AND lower(trim(word)) NOT IN (SELECT word_key FROM recall_cards)`
+  );
+  for (const r of rows) {
+    await enrollRecallWord({ word: r.word, wordId: r.id, meaning: r.arabic_translation, context: r.module_id });
+  }
+}
+
+/** Cards grouped by the answer given in their latest review. */
+export interface RecallStats {
+  dueCount: number;
+  totalCount: number;
+  newCount: number;
+  byGrade: Record<RecallGrade, number>;
+}
+
+export async function getRecallStats(): Promise<RecallStats> {
   await ensureSchema();
   const db = getDb();
   const due = await db.getFirstAsync<{ c: number }>(
@@ -177,7 +202,19 @@ export async function getRecallStats(): Promise<{ dueCount: number; totalCount: 
     [new Date().toISOString()]
   );
   const total = await db.getFirstAsync<{ c: number }>('SELECT COUNT(*) AS c FROM recall_cards');
-  return { dueCount: due?.c ?? 0, totalCount: total?.c ?? 0 };
+  const rows = await db.getAllAsync<{ rating: RecallGrade; c: number }>(
+    `SELECT l.rating AS rating, COUNT(*) AS c
+     FROM recall_cards k
+     JOIN recall_logs l ON l.id = (
+       SELECT id FROM recall_logs WHERE word_key = k.word_key ORDER BY reviewed_at DESC LIMIT 1
+     )
+     GROUP BY l.rating`
+  );
+  const byGrade = { [Rating.Again]: 0, [Rating.Hard]: 0, [Rating.Good]: 0, [Rating.Easy]: 0 } as Record<RecallGrade, number>;
+  for (const r of rows) byGrade[r.rating] = r.c;
+  const totalCount = total?.c ?? 0;
+  const reviewed = rows.reduce((sum, r) => sum + r.c, 0);
+  return { dueCount: due?.c ?? 0, totalCount, newCount: totalCount - reviewed, byGrade };
 }
 
 // ─── Recall-only example sentences ────────────────────────────────────────────
