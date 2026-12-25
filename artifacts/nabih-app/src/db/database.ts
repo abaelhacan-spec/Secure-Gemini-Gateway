@@ -322,109 +322,16 @@ export async function getCachedWordExplanation(wordId: string): Promise<CachedWo
   return null;
 }
 
-// ─── Spaced Repetition (word_reviews + lifecycle_stage) ──────────────────────
-// Fixed review schedule: day 1 → day 3 → day 7 → day 14 → day 30.
-// A word that passes the day-30 review is marked "mastered". Any incorrect
-// review resets it back to the first interval instead of removing it.
-export const SRS_INTERVALS_DAYS = [1, 3, 7, 14, 30];
-
-function addDaysIso(days: number): string {
-  return new Date(Date.now() + days * 86400000).toISOString();
-}
+// ─── Learning progress ───────────────────────────────────────────────────────
+// Reviews and mastery are handled by Nabih Recall (recall.ts).
 
 /** Called once, when a word finishes today's Learn → Practice → Writing
- * flow for the first time. Enrolls it in the spaced-repetition queue. */
+ * flow for the first time. */
 export async function completeInitialLearning(wordId: string): Promise<void> {
-  const db = getDb();
-  const firstInterval = SRS_INTERVALS_DAYS[0];
-  await db.runAsync(
-    `UPDATE words
-     SET lifecycle_stage = 'learned', learned_at = datetime('now'),
-         review_interval_days = ?, next_review_at = ?
-     WHERE id = ?`,
-    [firstInterval, addDaysIso(firstInterval), wordId]
-  );
-}
-
-/** Records the result of a spaced-repetition review and schedules the next one. */
-export async function recordWordReview(
-  wordId: string,
-  result: 'correct' | 'incorrect'
-): Promise<{ lifecycleStage: Word['lifecycleStage']; nextReviewAt: string }> {
-  const db = getDb();
-  const id = Date.now().toString() + Math.random().toString(36).substr(2, 9);
-  await db.runAsync(
-    'INSERT INTO word_reviews (id, word_id, result) VALUES (?, ?, ?)',
-    [id, wordId, result]
-  );
-
-  const row = await db.getFirstAsync<{ review_interval_days: number }>(
-    'SELECT review_interval_days FROM words WHERE id = ?',
+  await getDb().runAsync(
+    `UPDATE words SET lifecycle_stage = 'learned', learned_at = datetime('now') WHERE id = ?`,
     [wordId]
   );
-  const currentIndex = SRS_INTERVALS_DAYS.indexOf(row?.review_interval_days ?? 0);
-
-  let nextIntervalDays: number;
-  let lifecycleStage: Word['lifecycleStage'];
-
-  if (result === 'correct') {
-    const nextIndex = Math.min(currentIndex + 1, SRS_INTERVALS_DAYS.length - 1);
-    const reachedFinalInterval = currentIndex >= SRS_INTERVALS_DAYS.length - 1;
-    nextIntervalDays = SRS_INTERVALS_DAYS[nextIndex];
-    lifecycleStage = reachedFinalInterval ? 'mastered' : 'learned';
-  } else {
-    nextIntervalDays = SRS_INTERVALS_DAYS[0];
-    lifecycleStage = 'learned';
-  }
-
-  const nextReviewAt = addDaysIso(nextIntervalDays);
-  await db.runAsync(
-    'UPDATE words SET review_interval_days = ?, next_review_at = ?, lifecycle_stage = ? WHERE id = ?',
-    [nextIntervalDays, nextReviewAt, lifecycleStage, wordId]
-  );
-
-  return { lifecycleStage, nextReviewAt };
-}
-
-/** Words whose next scheduled review is due (today or overdue). */
-export async function getDueReviewWords(limit = 30): Promise<Word[]> {
-  const db = getDb();
-  const rows = await db.getAllAsync<{
-    id: string; word: string; arabic_translation: string | null;
-    definition: string | null; examples: string | null; module_id: string; lifecycle_stage: string;
-    used_in_sentence_count: number; used_in_conversation_count: number;
-    learned_at: string | null; review_interval_days: number; next_review_at: string | null;
-  }>(
-    `SELECT * FROM words
-     WHERE lifecycle_stage = 'learned' AND next_review_at IS NOT NULL AND next_review_at <= datetime('now')
-     ORDER BY next_review_at ASC LIMIT ?`,
-    [limit]
-  );
-  return rows.map(rowToWord);
-}
-
-/** Overall progress across the whole Oxford 3000 list. */
-export async function getMasteryStats(): Promise<{
-  masteredCount: number;
-  inProgressCount: number;
-  dueReviewCount: number;
-}> {
-  const db = getDb();
-  const mastered = await db.getFirstAsync<{ c: number }>(
-    `SELECT COUNT(*) as c FROM words WHERE lifecycle_stage = 'mastered'`
-  );
-  const inProgress = await db.getFirstAsync<{ c: number }>(
-    `SELECT COUNT(*) as c FROM words WHERE lifecycle_stage = 'learned'`
-  );
-  const due = await db.getFirstAsync<{ c: number }>(
-    `SELECT COUNT(*) as c FROM words
-     WHERE lifecycle_stage = 'learned' AND next_review_at IS NOT NULL AND next_review_at <= datetime('now')`
-  );
-  return {
-    masteredCount: mastered?.c ?? 0,
-    inProgressCount: inProgress?.c ?? 0,
-    dueReviewCount: due?.c ?? 0,
-  };
 }
 
 /** Increments the "used in a sentence" counter for a word (Writing stage). */
