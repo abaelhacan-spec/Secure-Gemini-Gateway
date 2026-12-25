@@ -11,7 +11,7 @@
 import { getGeminiApiKey, MissingApiKeyError } from './apiKey';
 import {
   buildSentenceCorrectPrompt, type SentenceCorrectResult,
-  buildWordExplainPrompt, type WordExplainResult,
+  buildWordExplainPrompt, type WordExplainResult, type WordExplainReply,
   buildTranslateExamplesPrompt, type TranslateExamplesResult,
   buildConversationTurnPrompt, type ConversationTurnResult,
   buildJournalDailyReportPrompt, type JournalReportResult,
@@ -21,6 +21,7 @@ import {
   type UserMemorySnapshot,
   type ConversationMessage,
 } from './prompts';
+import { getUnseenExamples, sentenceKey } from '../../src/db/examples';
 
 const GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
@@ -145,11 +146,61 @@ export async function correctSentence(sentence: string, userMemory: UserMemorySn
   return result;
 }
 
-export async function explainWord(word: string, userMemory: UserMemorySnapshot) {
-  const prompt = buildWordExplainPrompt(word, userMemory);
-  const result = await generateJSON<WordExplainResult>(prompt);
-  if (!result) throw new AIUnavailableError(FALLBACKS.wordExplain);
-  return result;
+const EXAMPLE_COUNT = 2;
+const CANDIDATES_PER_REQUEST = 5;
+
+const text = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+
+/** Explains a word with 2 examples: human sentences that fit the sense, tried
+ * 5 at a time (at most 2 requests), and new ones only for what is missing.
+ * `avoid` holds sentences already shown, which are never returned again. */
+export async function explainWord(
+  word: string,
+  userMemory: UserMemorySnapshot,
+  avoid: string[] = []
+): Promise<WordExplainResult> {
+  const unseen = getUnseenExamples(word, avoid);
+  const examples: string[] = [];
+  const translations: string[] = [];
+  const used = new Set(avoid.map(sentenceKey));
+  const add = (sentence: string, translation: string) => {
+    if (!sentence || examples.length >= EXAMPLE_COUNT || used.has(sentenceKey(sentence))) return;
+    used.add(sentenceKey(sentence));
+    examples.push(sentence);
+    translations.push(translation);
+  };
+
+  for (let start = 0; ; start += CANDIDATES_PER_REQUEST) {
+    const candidates = unseen.slice(start, start + CANDIDATES_PER_REQUEST);
+    const canWrite = start + CANDIDATES_PER_REQUEST >= unseen.length;
+    const reply = await generateJSON<WordExplainReply>(
+      buildWordExplainPrompt(word, userMemory, {
+        candidates,
+        avoid: [...avoid, ...examples],
+        needed: EXAMPLE_COUNT - examples.length,
+        canWrite,
+      })
+    );
+    if (!reply) throw new AIUnavailableError(FALLBACKS.wordExplain);
+
+    // The sentence text always comes from our file, never from the reply.
+    for (const p of Array.isArray(reply.picked) ? reply.picked : []) {
+      add(candidates[Number(p?.number) - 1] ?? '', text(p?.translation));
+    }
+    if (canWrite && Array.isArray(reply.examples)) {
+      reply.examples.forEach((s, i) => add(text(s), text(reply.exampleTranslations?.[i])));
+    }
+
+    if (canWrite || examples.length >= EXAMPLE_COUNT) {
+      const { picked: _picked, ...rest } = reply;
+      return {
+        ...rest,
+        examples,
+        // All or nothing, so a translation never lands under the wrong sentence.
+        exampleTranslations: translations.every(Boolean) ? translations : [],
+      };
+    }
+  }
 }
 
 export async function translateExamples(sentences: string[]) {

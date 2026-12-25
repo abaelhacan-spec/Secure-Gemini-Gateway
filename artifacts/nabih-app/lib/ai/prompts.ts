@@ -81,25 +81,65 @@ export interface WordExplainResult {
   tip: string | null;
 }
 
-export function buildWordExplainPrompt(word: string, userMemory: UserMemorySnapshot): string {
+/** What Gemini returns: chosen candidates by number, plus any new sentences. */
+export interface WordExplainReply extends WordExplainResult {
+  picked?: { number: number; translation: string }[];
+}
+
+export interface ExampleRequest {
+  /** Human sentences to choose from (may be empty). */
+  candidates: string[];
+  /** Sentences the student has already seen. */
+  avoid: string[];
+  /** How many example sentences are still needed. */
+  needed: number;
+  /** False while other candidates remain to be tried after this batch. */
+  canWrite: boolean;
+}
+
+export function buildWordExplainPrompt(
+  word: string,
+  userMemory: UserMemorySnapshot,
+  { candidates, avoid, needed, canWrite }: ExampleRequest
+): string {
+  const candidateRules = candidates.length > 0 ? `
+Candidate sentences (written by people, not yet checked):
+${candidates.map((s, i) => `${i + 1}. ${s}`).join('\n')}
+
+Choosing from the candidates:
+- Check each one. Accept it only if "${word}" is used there with the intended part of speech and meaning (the same meaning as your definition), in natural modern English that is suitable for a learner.
+- Reject other meanings, idioms and fixed expressions with a different meaning, and old-fashioned or odd wording. If in doubt, reject.
+- Put up to ${needed} accepted sentences in "picked": the candidate number and a natural Arabic translation. Never rewrite a candidate.
+` : '';
+
+  const writeRules = canWrite
+    ? `- "examples" holds only NEW sentences that you write: exactly ${needed} minus the number of items in "picked" (empty if "picked" is enough).
+- A new sentence must be something a native speaker would really say in everyday life, logical on its own, using vocabulary no higher than ${userMemory.userLevel} level. Do not force words from the student profile into it.
+- For each new sentence, provide a natural Arabic translation in "exampleTranslations" (same order, same count as "examples").`
+    : '- Do NOT write new sentences: leave "examples" and "exampleTranslations" empty, even if nothing is accepted.';
+
+  const avoidRules = avoid.length > 0
+    ? `- The student has already seen these sentences. Do not repeat or paraphrase them:\n${avoid.map((s) => `  * ${s}`).join('\n')}\n`
+    : '';
+
   return `You are Nabih, a warm personal English teacher for Arabic speakers.
 ${serializeMemory(userMemory)}
 
 Task: Explain the word "${word}" to this student.
-${senseRules(word)}
+${senseRules(word)}${candidateRules}
 Rules:
 - Definition must be simple, for ${userMemory.userLevel} level.
-- Provide 2 example sentences using vocabulary no higher than ${userMemory.userLevel} level.
-- For each example sentence, provide a natural Arabic translation in "exampleTranslations" (same order, same count as "examples").
-- Arabic translation should be short (1-3 words).
+${writeRules}
+${avoidRules}- Arabic translation should be short (1-3 words).
 - Tip is optional — only include if there's something genuinely useful to remember.
 
 Respond with ONLY valid JSON (no markdown, no extra text):
 {
   "definition": "simple definition in English",
   "arabicTranslation": "الترجمة العربية",
-  "examples": ["example sentence 1", "example sentence 2"],
-  "exampleTranslations": ["الترجمة العربية للجملة الأولى", "الترجمة العربية للجملة الثانية"],
+  "picked": [{ "number": 1, "translation": "الترجمة العربية للجملة المختارة" }],
+  "examples": ["new example sentence"],
+  "exampleTranslations": ["الترجمة العربية للجملة الجديدة"],
   "tip": "memory tip or null"
 }`;
 }

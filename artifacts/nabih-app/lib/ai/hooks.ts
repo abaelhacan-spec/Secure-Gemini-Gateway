@@ -27,8 +27,8 @@ export function useAiSentenceCorrect() {
 
 export function useAiWordExplain() {
   return useMutation({
-    mutationFn: async ({ data }: { data: { word: string; userMemory: UserMemorySnapshot } }): Promise<WordExplainResult> =>
-      gateway.explainWord(data.word, data.userMemory),
+    mutationFn: async ({ data }: { data: { word: string; userMemory: UserMemorySnapshot; avoid?: string[] } }): Promise<WordExplainResult> =>
+      gateway.explainWord(data.word, data.userMemory, data.avoid),
   });
 }
 
