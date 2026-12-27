@@ -6,6 +6,7 @@
  *  - streak (days in a row + last session date)
  *  - the AI explanation of each word (definition, translation, examples…)
  *    → so examples are not regenerated with Gemini after a reinstall
+ *  - favorite (starred) words
  *
  * Layout in Firestore (one tiny tree per signed-in user):
  *  users/{uid}                     → meta document (progress + streak)
@@ -29,6 +30,7 @@ import {
 } from 'firebase/firestore';
 import { getDb, getUserProfile, updateUserProfile } from '@/src/db/database';
 import { exportLessonProgress, mergeLessonProgress } from '@/src/db/lessons';
+import { addFavorite, getFavorites } from '@/src/db/favorites';
 import { GOOGLE_WEB_CLIENT_ID, getFirebase, isCloudConfigured } from './firebase';
 
 const BACKUP_VERSION = 1;
@@ -55,7 +57,17 @@ interface MetaDoc {
   completed?: unknown;
   streakDays?: unknown;
   lastSessionDate?: unknown;
+  favorites?: unknown;
   updatedAt?: string;
+}
+
+interface FavoriteRow { id: string; w: string; m: string; at: string }
+
+function cleanFavorites(x: unknown): FavoriteRow[] {
+  return Array.isArray(x)
+    ? x.filter((f: any): f is FavoriteRow => !!f && typeof f.id === 'string' && typeof f.w === 'string'
+        && typeof f.m === 'string' && typeof f.at === 'string')
+    : [];
 }
 
 // ─── Sign-in ──────────────────────────────────────────────────────────────────
@@ -149,8 +161,16 @@ export async function backupToCloud(): Promise<BackupSummary> {
   ])).sort((a, b) => a - b);
   const streak = pickProfile(localProfile, cleanProfile(cloudMeta.streakDays, cloudMeta.lastSessionDate));
 
+  // Union with the cloud copy, like everything else.
+  const favorites = new Map<string, FavoriteRow>();
+  for (const f of cleanFavorites(cloudMeta.favorites)) favorites.set(f.id, f);
+  for (const f of await getFavorites()) {
+    favorites.set(f.wordId, { id: f.wordId, w: f.word, m: f.moduleId, at: f.addedAt });
+  }
+
   await setDoc(userRef, {
     v: BACKUP_VERSION,
+    favorites: Array.from(favorites.values()),
     usageDays: days,
     completed,
     streakDays: streak.streakDays,
@@ -235,6 +255,9 @@ export async function restoreFromCloud(): Promise<BackupSummary | null> {
       if (res.changes > 0) restoredWords++;
     }
   }
+
+  // Favorites: only adds. The word row itself comes from the lesson or the cache above.
+  for (const fav of cleanFavorites(meta.favorites)) await addFavorite(fav.id, fav.w, fav.m, fav.at);
 
   return {
     usageDays: merged.usageDays,
