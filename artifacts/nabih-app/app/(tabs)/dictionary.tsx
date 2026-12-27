@@ -175,14 +175,14 @@ export default function DictionaryScreen() {
                       {STAGE_LABELS[item.lifecycleStage] ?? item.lifecycleStage}
                     </Text>
                   </View>
-                  <Text style={[styles.wordText, { color: theme.text }]}>{item.word}</Text>
+                  <Text selectable style={[styles.wordText, { color: theme.text }]}>{item.word}</Text>
                   <SpeakButton text={item.word} id={`dict-${item.id}`} />
                 </View>
-                <Text style={[styles.wordAr, { color: theme.textSecondary }]}>
+                <Text selectable style={[styles.wordAr, { color: theme.textSecondary }]}>
                   {item.arabicTranslation ?? ''}
                 </Text>
                 {item.definition && (
-                  <Text style={[styles.wordDef, { color: theme.muted }]} numberOfLines={2}>
+                  <Text selectable style={[styles.wordDef, { color: theme.muted }]} numberOfLines={2}>
                     {item.definition}
                   </Text>
                 )}
