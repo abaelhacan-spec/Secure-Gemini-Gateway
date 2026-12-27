@@ -17,8 +17,12 @@ function NativeTabLayout() {
         <Label>الرئيسية</Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="dictionary">
-        <Icon sf={{ default: 'text.book.closed', selected: 'text.book.closed.fill' }} />
-        <Label>قاموسي</Label>
+        <Icon sf={{ default: 'star', selected: 'star.fill' }} />
+        <Label>المفضلة</Label>
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="translator">
+        <Icon sf={{ default: 'character.bubble', selected: 'character.bubble.fill' }} />
+        <Label>المترجم</Label>
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="journal">
         <Icon sf={{ default: 'journal', selected: 'journal.fill' }} />
@@ -89,12 +93,24 @@ function ClassicTabLayout() {
       <Tabs.Screen
         name="dictionary"
         options={{
-          title: 'قاموسي',
+          title: 'المفضلة',
           tabBarIcon: ({ color, size }) =>
             isIOS ? (
-              <SymbolView name="text.book.closed.fill" tintColor={color} size={size} />
+              <SymbolView name="star.fill" tintColor={color} size={size} />
             ) : (
-              <Feather name="book" size={size} color={color} />
+              <Feather name="star" size={size} color={color} />
+            ),
+        }}
+      />
+      <Tabs.Screen
+        name="translator"
+        options={{
+          title: 'المترجم',
+          tabBarIcon: ({ color, size }) =>
+            isIOS ? (
+              <SymbolView name="character.bubble.fill" tintColor={color} size={size} />
+            ) : (
+              <Feather name="globe" size={size} color={color} />
             ),
         }}
       />
