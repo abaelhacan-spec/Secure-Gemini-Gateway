@@ -18,7 +18,7 @@ export function getWordSense(word: string): WordSense | undefined {
 }
 
 /** Bump when the explanation prompt changes, so cached ones are regenerated. */
-const PROMPT_VERSION = 'v2';
+const PROMPT_VERSION = 'v3';
 
 /** Stored with cached explanations, so one made for another sense or by an
  * older prompt is regenerated. */
