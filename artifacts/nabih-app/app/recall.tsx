@@ -282,7 +282,7 @@ export default function RecallScreen() {
 
         <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
           <View style={styles.wordRow}>
-            <Text style={[styles.word, { color: theme.text }]}>{current.word}</Text>
+            <Text selectable style={[styles.word, { color: theme.text }]}>{current.word}</Text>
             <SpeakButton text={current.word} id={`recall-${current.wordKey}`} size={18} />
           </View>
 
@@ -293,15 +293,15 @@ export default function RecallScreen() {
             </Pressable>
           ) : (
             <View style={{ gap: 12, alignItems: 'center' }}>
-              {!!meaning && <Text style={[styles.meaning, { color: theme.primary }]}>{meaning}</Text>}
+              {!!meaning && <Text selectable style={[styles.meaning, { color: theme.primary }]}>{meaning}</Text>}
               {!!details?.definition && (
-                <Text style={[styles.definition, { color: theme.textSecondary }]}>{details.definition}</Text>
+                <Text selectable style={[styles.definition, { color: theme.textSecondary }]}>{details.definition}</Text>
               )}
               {!!shownExamples[0] && (
                 <View style={[styles.exampleBox, { borderLeftColor: theme.primary }]}>
-                  <Text style={[styles.exampleText, { color: theme.text }]}>"{shownExamples[0]}"</Text>
+                  <Text selectable style={[styles.exampleText, { color: theme.text }]}>"{shownExamples[0]}"</Text>
                   {!!shownTranslations?.[0] && (
-                    <Text style={[styles.exampleTrans, { color: theme.textSecondary }]}>
+                    <Text selectable style={[styles.exampleTrans, { color: theme.textSecondary }]}>
                       {shownTranslations[0]}
                     </Text>
                   )}
