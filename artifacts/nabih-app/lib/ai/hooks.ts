@@ -11,6 +11,7 @@ import type {
   SentenceCorrectResult,
   WordExplainResult,
   TranslateExamplesResult,
+  TranslateTextResult,
   ConversationTurnResult,
   JournalReportResult,
   GrammarDetectResult,
@@ -29,6 +30,13 @@ export function useAiWordExplain() {
   return useMutation({
     mutationFn: async ({ data }: { data: { word: string; userMemory: UserMemorySnapshot; avoid?: string[] } }): Promise<WordExplainResult> =>
       gateway.explainWord(data.word, data.userMemory, data.avoid),
+  });
+}
+
+export function useAiTranslateText() {
+  return useMutation({
+    mutationFn: async ({ data }: { data: { text: string } }): Promise<TranslateTextResult> =>
+      gateway.translateText(data.text),
   });
 }
 

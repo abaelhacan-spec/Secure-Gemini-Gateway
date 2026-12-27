@@ -13,6 +13,7 @@ import {
   buildSentenceCorrectPrompt, type SentenceCorrectResult,
   buildWordExplainPrompt, type WordExplainResult, type WordExplainReply,
   buildTranslateExamplesPrompt, type TranslateExamplesResult,
+  buildTranslateTextPrompt, type TranslateTextResult,
   buildConversationTurnPrompt, type ConversationTurnResult,
   buildJournalDailyReportPrompt, type JournalReportResult,
   buildGrammarDetectPrompt, type GrammarDetectResult,
@@ -27,6 +28,7 @@ const GEMINI_MODEL = 'gemini-3.5-flash-lite';
 const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`;
 
 const FALLBACKS = {
+  translateText: 'لم أتمكن من الترجمة الآن، حاول مجدداً.',
   sentenceCorrect: 'لم أتمكن من التحقق الآن، حاول مجدداً بعد قليل.',
   wordExplain: 'لم أتمكن من شرح الكلمة الآن، حاول مجدداً.',
   translateExamples: 'لم أتمكن من ترجمة الجمل الآن، حاول مجدداً.',
@@ -203,6 +205,20 @@ export async function explainWord(
       };
     }
   }
+}
+
+export async function translateText(input: string): Promise<TranslateTextResult> {
+  const result = await generateJSON<TranslateTextResult>(buildTranslateTextPrompt(input));
+  if (!result || !text(result.translation)) throw new AIUnavailableError(FALLBACKS.translateText);
+  return {
+    translation: text(result.translation),
+    meanings: (Array.isArray(result.meanings) ? result.meanings : []).slice(0, 3).map((m) => ({
+      translation: text(m?.translation),
+      partOfSpeech: text(m?.partOfSpeech),
+      example: text(m?.example),
+      exampleTranslation: text(m?.exampleTranslation),
+    })).filter((m) => m.translation),
+  };
 }
 
 export async function translateExamples(sentences: string[]) {
