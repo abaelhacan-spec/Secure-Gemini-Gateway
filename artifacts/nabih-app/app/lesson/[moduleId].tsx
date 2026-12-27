@@ -25,6 +25,7 @@ import {
   type PracticeExercise,
 } from '@/src/db/practiceExercises';
 import { enrollRecallWord } from '@/src/db/recall';
+import { addFavorite, getFavorites, removeFavorite } from '@/src/db/favorites';
 import { useApp } from '@/src/context/AppContext';
 import { useAiWordExplain, useAiSentenceCorrect, useAiExerciseGenerate, useAiTranslateExamples } from '@/lib/ai/hooks';
 import { getSenseKey } from '@/src/db/wordSense';
@@ -284,6 +285,30 @@ function LearnStage({
   const translateMutation = useAiTranslateExamples();
   const flipAnim = useRef(new Animated.Value(0)).current;
   const currentWord = module.words[currentIndex];
+  const [favoriteIds, setFavoriteIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    getFavorites()
+      .then((list) => setFavoriteIds(list.map((f) => f.wordId)))
+      .catch(() => {});
+  }, []);
+
+  const toggleFavorite = useCallback(async () => {
+    if (!currentWord) return;
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    const { id, word } = currentWord;
+    try {
+      if (favoriteIds.includes(id)) {
+        await removeFavorite(id);
+        setFavoriteIds((ids) => ids.filter((x) => x !== id));
+      } else {
+        await addFavorite(id, word, module.id);
+        setFavoriteIds((ids) => [...ids, id]);
+      }
+    } catch {
+      // Not saved: the star stays as it was.
+    }
+  }, [currentWord, favoriteIds, module.id]);
   // Guards against a slow Gemini response landing on a different card
   // after the user has already moved to the next/previous word.
   const activeWordIdRef = useRef<string | undefined>(currentWord?.id);
@@ -529,6 +554,20 @@ function LearnStage({
                 <>
                   <View style={styles.cardControls}>
                     <View style={styles.cardControlsGroup}>
+                      <Pressable
+                        onPress={toggleFavorite}
+                        hitSlop={10}
+                        accessibilityLabel={favoriteIds.includes(currentWord?.id ?? '') ? 'إزالة من المفضلة' : 'إضافة إلى المفضلة'}
+                        style={[styles.eyeBtn, {
+                          backgroundColor: favoriteIds.includes(currentWord?.id ?? '') ? theme.primary : theme.primarySoft,
+                        }]}
+                      >
+                        <Feather
+                          name="star"
+                          size={16}
+                          color={favoriteIds.includes(currentWord?.id ?? '') ? '#FFFFFF' : theme.primary}
+                        />
+                      </Pressable>
                       <Pressable
                         onPress={handleRegenerate}
                         disabled={regenerating}
