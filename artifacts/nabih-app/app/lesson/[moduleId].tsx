@@ -343,7 +343,8 @@ function LearnStage({
     definition: word.definition,
     arabicTranslation: word.arabicTranslation,
     pronunciation: '',
-    examples: [`I use "${word.word}" every day.`, `Can you help me with the ${word.word}?`],
+    // No template sentences: they read as nonsense for many words.
+    examples: [],
     tip: null,
   });
 
@@ -512,7 +513,7 @@ function LearnStage({
           {phase === 'word' ? (
             <View style={styles.cardFront}>
               <View style={styles.wordTitleRow}>
-                <Text style={[styles.wordText, { color: theme.text }]}>{currentWord?.word}</Text>
+                <Text selectable style={[styles.wordText, { color: theme.text }]}>{currentWord?.word}</Text>
                 <SpeakButton text={currentWord?.word} id={`word-${currentWord?.id}`} size={18} />
               </View>
               <Text style={[styles.tapHint, { color: theme.muted }]}>اضغط لرؤية المعنى</Text>
@@ -566,7 +567,7 @@ function LearnStage({
                     </Pressable>
                   </View>
                   <View style={styles.wordTitleRow}>
-                    <Text style={[styles.wordBack, { color: theme.text }]}>{currentWord?.word}</Text>
+                    <Text selectable style={[styles.wordBack, { color: theme.text }]}>{currentWord?.word}</Text>
                     <SpeakButton text={currentWord?.word} id={`word-${currentWord?.id}`} size={18} />
                   </View>
                   {!!explanation.pronunciation && (
@@ -576,15 +577,15 @@ function LearnStage({
                     </View>
                   )}
                   {showTranslation && (
-                    <Text style={[styles.arabicTrans, { color: theme.primary }]}>{explanation.arabicTranslation}</Text>
+                    <Text selectable style={[styles.arabicTrans, { color: theme.primary }]}>{explanation.arabicTranslation}</Text>
                   )}
-                  <Text style={[styles.definition, { color: theme.textSecondary }]}>{explanation.definition}</Text>
+                  <Text selectable style={[styles.definition, { color: theme.textSecondary }]}>{explanation.definition}</Text>
                   {explanation.examples.slice(0, 2).map((ex, i) => (
                     <View key={`${ex}-${i}`} style={[styles.exampleRow, { borderLeftColor: theme.primary, opacity: regenerating ? 0.4 : 1 }]}>
                       <View style={styles.exampleBody}>
-                        <Text style={[styles.exampleText, { color: theme.text }]}>"{ex}"</Text>
+                        <Text selectable style={[styles.exampleText, { color: theme.text }]}>"{ex}"</Text>
                         {showTranslation && !!explanation.exampleTranslations?.[i] && (
-                          <Text style={[styles.exampleTranslation, { color: theme.textSecondary }]}>
+                          <Text selectable style={[styles.exampleTranslation, { color: theme.textSecondary }]}>
                             {explanation.exampleTranslations[i]}
                           </Text>
                         )}
@@ -597,7 +598,7 @@ function LearnStage({
                   )}
                   {explanation.tip && (
                     <View style={[styles.tipBox, { backgroundColor: theme.primarySoft }]}>
-                      <Text style={[styles.tipText, { color: theme.primary }]}>💡 {explanation.tip}</Text>
+                      <Text selectable style={[styles.tipText, { color: theme.primary }]}>💡 {explanation.tip}</Text>
                     </View>
                   )}
                 </>
@@ -1004,7 +1005,7 @@ function WritingStage({
 
       {results.map((r, i) => (
         <View key={i} style={[styles.resultCard, { backgroundColor: theme.surface, borderColor: r.isCorrect ? theme.success : theme.warning }]}>
-          <Text style={[styles.definition, { color: theme.muted }]}>{r.sentence}</Text>
+          <Text selectable style={[styles.definition, { color: theme.muted }]}>{r.sentence}</Text>
           {!r.isCorrect && (
             <>
               <Text style={{ color: theme.text, fontFamily: 'Inter_600SemiBold' }}>{r.correctedText}</Text>
