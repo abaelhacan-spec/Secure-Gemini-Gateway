@@ -195,6 +195,8 @@ export async function explainWord(
       const { picked: _picked, ...rest } = reply;
       return {
         ...rest,
+        // The tip is shown only if it came back in Arabic.
+        tip: /[\u0621-\u064A]/.test(text(rest.tip)) ? rest.tip : null,
         examples,
         // All or nothing, so a translation never lands under the wrong sentence.
         exampleTranslations: translations.every(Boolean) ? translations : [],

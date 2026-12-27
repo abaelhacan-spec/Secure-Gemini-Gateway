@@ -115,6 +115,7 @@ Choosing from the candidates:
   const writeRules = canWrite
     ? `- "examples" holds only NEW sentences that you write: exactly ${needed} minus the number of items in "picked" (empty if "picked" is enough).
 - A new sentence must be something a native speaker would really say in everyday life, logical on its own, using vocabulary no higher than ${userMemory.userLevel} level. Do not force words from the student profile into it.
+- Before answering, reread each new sentence: if it is grammatical but strange or unlikely in real life (such as "I am afraid of a baby"), replace it.
 - For each new sentence, provide a natural Arabic translation in "exampleTranslations" (same order, same count as "examples").`
     : '- Do NOT write new sentences: leave "examples" and "exampleTranslations" empty, even if nothing is accepted.';
 
@@ -130,8 +131,11 @@ ${senseRules(word)}${candidateRules}
 Rules:
 - Definition must be simple, for ${userMemory.userLevel} level.
 ${writeRules}
-${avoidRules}- Arabic translation should be short (1-3 words).
-- Tip is optional — only include if there's something genuinely useful to remember.
+${avoidRules}- Every sentence translation (including "picked") must carry the whole sentence in correct, natural Arabic: never drop a part such as a time or "as soon as possible".
+- "arabicTranslation" must be the meaning the word has in the examples (for "back" in "come back" it is about returning, not moving backwards).
+- Arabic translation should be short (1-3 words).
+- Tip is optional — only include if there's something genuinely useful to remember. Write it ALWAYS in simple Arabic (keep only the English words it talks about in English).
+- "arabicTranslation" uses common everyday Arabic words, never rare ones.
 
 Respond with ONLY valid JSON (no markdown, no extra text):
 {
@@ -140,7 +144,7 @@ Respond with ONLY valid JSON (no markdown, no extra text):
   "picked": [{ "number": 1, "translation": "الترجمة العربية للجملة المختارة" }],
   "examples": ["new example sentence"],
   "exampleTranslations": ["الترجمة العربية للجملة الجديدة"],
-  "tip": "memory tip or null"
+  "tip": "نصيحة قصيرة بالعربية أو null"
 }`;
 }
 
