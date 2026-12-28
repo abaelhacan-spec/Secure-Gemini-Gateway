@@ -90,8 +90,16 @@ export default function HomeScreen() {
         {/* Header */}
         <View style={[styles.header, { paddingTop: insets.top + 16, backgroundColor: theme.primary }]}>
           <View style={styles.headerTop}>
-            <Pressable onPress={() => router.push('/settings')} style={[styles.avatarBtn, { backgroundColor: 'rgba(255,255,255,0.15)' }]}>
+            <Pressable
+              onPress={() => router.push('/settings')}
+              accessibilityLabel="الإعدادات"
+              hitSlop={8}
+              style={[styles.avatarBtn, { backgroundColor: 'rgba(255,255,255,0.15)' }]}
+            >
               <Text style={styles.avatarText}>🦉</Text>
+              <View style={styles.settingsBadge}>
+                <Feather name="settings" size={11} color={colors.light.primary} />
+              </View>
             </Pressable>
             <View style={styles.headerGreeting}>
               <Text style={styles.headerDate}>{todayDate}</Text>
@@ -218,6 +226,11 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   avatarText: { fontSize: 22 },
+  settingsBadge: {
+    position: 'absolute', right: -2, bottom: -2,
+    width: 20, height: 20, borderRadius: 10,
+    backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center',
+  },
   headerGreeting: { flex: 1 },
   headerDate: { fontSize: 12, color: 'rgba(255,255,255,0.7)', fontFamily: 'Inter_400Regular' },
   headerWelcome: { fontSize: 18, color: '#FFFFFF', fontFamily: 'Inter_700Bold' },
