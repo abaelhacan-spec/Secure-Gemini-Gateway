@@ -9,6 +9,7 @@ import { LESSON_CHUNKS, lessonIdFromNumber, getUnlockedLessonCount } from '@/src
 
 interface Hit {
   key: string;
+  wordId: string;
   word: string;
   level: string;
   lessonNumber: number;
@@ -21,6 +22,7 @@ function buildIndex(unlockedCount: number): Hit[] {
   return LESSON_CHUNKS.filter((chunk) => chunk.number <= unlockedCount).flatMap((chunk) =>
     chunk.words.map((w) => ({
       key: `${chunk.number}-${w.id}`,
+      wordId: w.id,
       word: w.word,
       level: w.level,
       lessonNumber: chunk.number,
@@ -100,7 +102,10 @@ export default function SearchScreen() {
         renderItem={({ item }) => (
           <Pressable
             onPress={() =>
-              router.push({ pathname: '/lesson/[moduleId]', params: { moduleId: lessonIdFromNumber(item.lessonNumber) } })
+              router.push({
+                pathname: '/lesson/[moduleId]',
+                params: { moduleId: lessonIdFromNumber(item.lessonNumber), wordId: item.wordId },
+              })
             }
             style={[styles.row, { backgroundColor: theme.surface, borderColor: theme.border }]}
           >
