@@ -13,7 +13,6 @@
 
 import { createEmptyCard, fsrs, generatorParameters, Rating, type Card } from 'ts-fsrs';
 import { getDb } from './database';
-import { isOldLesson1Key, purgeOldLesson1Recall } from './tempRecallCleanup'; // TEMP
 
 const scheduler = fsrs(generatorParameters({ enable_fuzz: true }));
 
@@ -175,7 +174,6 @@ export async function getDueRecallEntries(limit = 30): Promise<RecallEntry[]> {
  * those learned before Recall existed). Existing cards are left untouched. */
 export async function syncLearnedWords(): Promise<void> {
   await ensureSchema();
-  await purgeOldLesson1Recall(); // TEMP: تنظيف الكلمات القديمة
   const rows = await getDb().getAllAsync<{
     id: string; word: string; arabic_translation: string | null; module_id: string;
   }>(
@@ -184,7 +182,6 @@ export async function syncLearnedWords(): Promise<void> {
        AND lower(trim(word)) NOT IN (SELECT word_key FROM recall_cards)`
   );
   for (const r of rows) {
-    if (isOldLesson1Key(r.word)) continue; // TEMP
     await enrollRecallWord({ word: r.word, wordId: r.id, meaning: r.arabic_translation, context: r.module_id });
   }
 }
