@@ -1,3 +1,4 @@
+import { EnText } from '@/components/EnText';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, Pressable, useColorScheme, ScrollView, ActivityIndicator,
@@ -276,13 +277,13 @@ export default function RecallScreen() {
         contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 24 }]}
         showsVerticalScrollIndicator={false}
       >
-        <Text style={[styles.counter, { color: theme.textSecondary }]}>
+        <EnText style={[styles.counter, { color: theme.textSecondary }]}>
           {Math.min(position + 1, queue.length)} / {queue.length}
-        </Text>
+        </EnText>
 
         <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
           <View style={styles.wordRow}>
-            <Text selectable style={[styles.word, { color: theme.text }]}>{current.word}</Text>
+            <EnText selectable style={[styles.word, { color: theme.text }]}>{current.word}</EnText>
             <SpeakButton text={current.word} id={`recall-${current.wordKey}`} size={18} />
           </View>
 
@@ -295,11 +296,11 @@ export default function RecallScreen() {
             <View style={{ gap: 12, alignItems: 'center' }}>
               {!!meaning && <Text selectable style={[styles.meaning, { color: theme.primary }]}>{meaning}</Text>}
               {!!details?.definition && (
-                <Text selectable style={[styles.definition, { color: theme.textSecondary }]}>{details.definition}</Text>
+                <EnText selectable style={[styles.definition, { color: theme.textSecondary }]}>{details.definition}</EnText>
               )}
               {!!shownExamples[0] && (
                 <View style={[styles.exampleBox, { borderLeftColor: theme.primary }]}>
-                  <Text selectable style={[styles.exampleText, { color: theme.text }]}>"{shownExamples[0]}"</Text>
+                  <EnText selectable style={[styles.exampleText, { color: theme.text }]}>"{shownExamples[0]}"</EnText>
                   {!!shownTranslations?.[0] && (
                     <Text selectable style={[styles.exampleTrans, { color: theme.textSecondary }]}>
                       {shownTranslations[0]}
