@@ -1,3 +1,5 @@
+import { EnText } from '@/components/EnText';
+import { isolateLatin } from '@/src/ui/bidi';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, Pressable, Animated,
@@ -538,7 +540,7 @@ function LearnStage({
           {phase === 'word' ? (
             <View style={styles.cardFront}>
               <View style={styles.wordTitleRow}>
-                <Text selectable style={[styles.wordText, { color: theme.text }]}>{currentWord?.word}</Text>
+                <EnText selectable style={[styles.wordText, { color: theme.text }]}>{currentWord?.word}</EnText>
                 <SpeakButton text={currentWord?.word} id={`word-${currentWord?.id}`} size={18} />
               </View>
               <Text style={[styles.tapHint, { color: theme.muted }]}>اضغط لرؤية المعنى</Text>
@@ -606,7 +608,7 @@ function LearnStage({
                     </Pressable>
                   </View>
                   <View style={styles.wordTitleRow}>
-                    <Text selectable style={[styles.wordBack, { color: theme.text }]}>{currentWord?.word}</Text>
+                    <EnText selectable style={[styles.wordBack, { color: theme.text }]}>{currentWord?.word}</EnText>
                     <SpeakButton text={currentWord?.word} id={`word-${currentWord?.id}`} size={18} />
                   </View>
                   {!!explanation.pronunciation && (
@@ -618,11 +620,11 @@ function LearnStage({
                   {showTranslation && (
                     <Text selectable style={[styles.arabicTrans, { color: theme.primary }]}>{explanation.arabicTranslation}</Text>
                   )}
-                  <Text selectable style={[styles.definition, { color: theme.textSecondary }]}>{explanation.definition}</Text>
+                  <EnText selectable style={[styles.definition, { color: theme.textSecondary }]}>{explanation.definition}</EnText>
                   {explanation.examples.slice(0, 2).map((ex, i) => (
                     <View key={`${ex}-${i}`} style={[styles.exampleRow, { borderLeftColor: theme.primary, opacity: regenerating ? 0.4 : 1 }]}>
                       <View style={styles.exampleBody}>
-                        <Text selectable style={[styles.exampleText, { color: theme.text }]}>"{ex}"</Text>
+                        <EnText selectable style={[styles.exampleText, { color: theme.text }]}>"{ex}"</EnText>
                         {showTranslation && !!explanation.exampleTranslations?.[i] && (
                           <Text selectable style={[styles.exampleTranslation, { color: theme.textSecondary }]}>
                             {explanation.exampleTranslations[i]}
@@ -637,7 +639,7 @@ function LearnStage({
                   )}
                   {explanation.tip && (
                     <View style={[styles.tipBox, { backgroundColor: theme.primarySoft }]}>
-                      <Text selectable style={[styles.tipText, { color: theme.primary }]}>💡 {explanation.tip}</Text>
+                      <Text selectable style={[styles.tipText, { color: theme.primary }]}>💡 {isolateLatin(explanation.tip)}</Text>
                     </View>
                   )}
                 </>
@@ -1006,7 +1008,7 @@ function WritingStage({
       <View style={[styles.wordChipsRow]}>
         {module.words.map((w) => (
           <View key={w.id} style={[styles.wordTag, { backgroundColor: theme.primarySoft }]}>
-            <Text style={[styles.wordTagText, { color: theme.primary }]}>{w.word}</Text>
+            <EnText style={[styles.wordTagText, { color: theme.primary }]}>{w.word}</EnText>
           </View>
         ))}
       </View>
@@ -1044,7 +1046,7 @@ function WritingStage({
 
       {results.map((r, i) => (
         <View key={i} style={[styles.resultCard, { backgroundColor: theme.surface, borderColor: r.isCorrect ? theme.success : theme.warning }]}>
-          <Text selectable style={[styles.definition, { color: theme.muted }]}>{r.sentence}</Text>
+          <EnText selectable style={[styles.definition, { color: theme.muted }]}>{r.sentence}</EnText>
           {!r.isCorrect && (
             <>
               <Text style={{ color: theme.text, fontFamily: 'Inter_600SemiBold' }}>{r.correctedText}</Text>
@@ -1133,7 +1135,7 @@ function CompleteStage({
       <View style={[styles.completeWords, { backgroundColor: theme.surface, borderColor: theme.border }]}>
         {module.words.map((w) => (
           <View key={w.id} style={[styles.wordTag, { backgroundColor: theme.primarySoft }]}>
-            <Text style={[styles.wordTagText, { color: theme.primary }]}>{w.word}</Text>
+            <EnText style={[styles.wordTagText, { color: theme.primary }]}>{w.word}</EnText>
           </View>
         ))}
       </View>
