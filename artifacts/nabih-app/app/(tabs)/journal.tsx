@@ -1,3 +1,5 @@
+import { EnText } from '@/components/EnText';
+import { isolateLatin } from '@/src/ui/bidi';
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, FlatList, Pressable, useColorScheme, RefreshControl, ActivityIndicator,
@@ -134,7 +136,7 @@ export default function JournalScreen() {
                 <View style={styles.wordTags}>
                   {item.wordsLearned.slice(0, 5).map((w) => (
                     <View key={w} style={[styles.wordTag, { backgroundColor: theme.primarySoft }]}>
-                      <Text style={[styles.wordTagText, { color: theme.primary }]}>{w}</Text>
+                      <EnText style={[styles.wordTagText, { color: theme.primary }]}>{w}</EnText>
                     </View>
                   ))}
                   {item.wordsLearned.length > 5 && (
@@ -152,7 +154,7 @@ export default function JournalScreen() {
                     <Text style={{ fontSize: 16 }}>🦉</Text>
                     <Text style={[styles.reportLabel, { color: theme.primary }]}>نبيه يقول:</Text>
                   </View>
-                  <Text style={[styles.reportText, { color: theme.text }]}>{item.aiReport}</Text>
+                  <Text style={[styles.reportText, { color: theme.text }]}>{isolateLatin(item.aiReport)}</Text>
                 </View>
               ) : item.aiReportPending ? (
                 <View style={[styles.pendingBox, { backgroundColor: theme.warningSoft, borderColor: theme.warning }]}>

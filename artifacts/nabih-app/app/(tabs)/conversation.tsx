@@ -1,3 +1,4 @@
+import { isolateLatin } from '@/src/ui/bidi';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TextInput, Pressable,
@@ -173,7 +174,7 @@ export default function ConversationScreen() {
                   styles.bubbleText,
                   { color: isAI ? theme.text : '#FFFFFF' },
                 ]}>
-                  {item.content}
+                  {isAI ? isolateLatin(item.content) : item.content}
                 </Text>
                 {isAI && !item.content.startsWith('⚠️') && (
                   <SpeakButton text={item.content} id={`msg-${item.id}`} style={styles.speakInBubble} />

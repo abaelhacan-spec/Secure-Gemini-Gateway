@@ -1,3 +1,4 @@
+import { EnText } from '@/components/EnText';
 import React, { useState } from 'react';
 import {
   View, Text, StyleSheet, Pressable, TextInput, useColorScheme, ScrollView, ActivityIndicator,
@@ -85,7 +86,7 @@ export default function TranslatorScreen() {
                   {m.translation}{m.partOfSpeech ? ` (${m.partOfSpeech})` : ''}
                 </Text>
                 {!!m.example && (
-                  <Text selectable style={[styles.example, { color: theme.text }]}>"{m.example}"</Text>
+                  <EnText selectable style={[styles.example, { color: theme.text }]}>"{m.example}"</EnText>
                 )}
                 {!!m.exampleTranslation && (
                   <Text selectable style={[styles.exampleTrans, { color: theme.textSecondary }]}>{m.exampleTranslation}</Text>

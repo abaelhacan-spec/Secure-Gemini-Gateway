@@ -1,3 +1,5 @@
+import { EnText } from '@/components/EnText';
+import { isolateLatin } from '@/src/ui/bidi';
 import React, { useCallback, useState } from 'react';
 import {
   View, Text, StyleSheet, FlatList, Pressable, TextInput, useColorScheme, Modal, ScrollView,
@@ -97,7 +99,7 @@ export default function FavoritesScreen() {
             style={[styles.wordCard, { backgroundColor: theme.surface, borderColor: theme.border }]}
           >
             <View style={styles.wordRow}>
-              <Text style={[styles.wordText, { color: theme.text }]}>{item.word}</Text>
+              <EnText style={[styles.wordText, { color: theme.text }]}>{item.word}</EnText>
               <SpeakButton text={item.word} id={`fav-${item.wordId}`} />
             </View>
             {!!item.arabicTranslation && (
@@ -121,18 +123,18 @@ export default function FavoritesScreen() {
               </View>
               <ScrollView contentContainerStyle={styles.sheetBody} showsVerticalScrollIndicator={false}>
                 <View style={styles.wordRow}>
-                  <Text selectable style={[styles.bigWord, { color: theme.text }]}>{open.word}</Text>
+                  <EnText selectable style={[styles.bigWord, { color: theme.text }]}>{open.word}</EnText>
                   <SpeakButton text={open.word} id={`fav-card-${open.wordId}`} size={18} />
                 </View>
                 <Text selectable style={[styles.meaning, { color: theme.primary }]}>
                   {details?.arabicTranslation || open.arabicTranslation || ''}
                 </Text>
-                <Text selectable style={[styles.definition, { color: theme.textSecondary }]}>
+                <EnText selectable style={[styles.definition, { color: theme.textSecondary }]}>
                   {details?.definition || open.definition || ''}
-                </Text>
+                </EnText>
                 {examples.map((ex, i) => (
                   <View key={`${ex}-${i}`} style={[styles.example, { borderLeftColor: theme.primary }]}>
-                    <Text selectable style={[styles.exampleText, { color: theme.text }]}>"{ex}"</Text>
+                    <EnText selectable style={[styles.exampleText, { color: theme.text }]}>"{ex}"</EnText>
                     {!!details?.exampleTranslations?.[i] && (
                       <Text selectable style={[styles.exampleTrans, { color: theme.textSecondary }]}>
                         {details.exampleTranslations[i]}
@@ -146,7 +148,7 @@ export default function FavoritesScreen() {
                 )}
                 {!!details?.tip && (
                   <Text selectable style={[styles.tip, { color: theme.primary, backgroundColor: theme.primarySoft }]}>
-                    💡 {details.tip}
+                    💡 {isolateLatin(details.tip)}
                   </Text>
                 )}
               </ScrollView>
