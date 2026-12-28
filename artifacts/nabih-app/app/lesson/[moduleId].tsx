@@ -62,7 +62,7 @@ export default function LessonScreen() {
   const insets = useSafeAreaInsets();
   const colorScheme = useColorScheme();
   const theme = colorScheme === 'dark' ? colors.dark : colors.light;
-  const { moduleId } = useLocalSearchParams<{ moduleId: string }>();
+  const { moduleId, wordId } = useLocalSearchParams<{ moduleId: string; wordId?: string }>();
   const { buildMemorySnapshot, updateStreak } = useApp();
 
   const lessonNumber = lessonNumberFromId(moduleId ?? '');
@@ -176,6 +176,7 @@ export default function LessonScreen() {
           module={module}
           insets={insets}
           onDone={() => setStage('practice')}
+          initialWordId={wordId}
         />
       )}
       {stage === 'practice' && (
@@ -271,11 +272,16 @@ const shownSentences = new Map<string, Set<string>>();
 // ─── Stage 1: Learn ───────────────────────────────────────────────────────────
 
 function LearnStage({
-  theme, module, insets, onDone,
+  theme, module, insets, onDone, initialWordId,
 }: {
-  theme: any; module: Module; insets: any; onDone: () => void;
+  theme: any; module: Module; insets: any; onDone: () => void; initialWordId?: string;
 }) {
-  const [currentIndex, setCurrentIndex] = useState(0);
+  // Opened from search: start directly on that word's card.
+  const [currentIndex, setCurrentIndex] = useState(() => {
+    if (!initialWordId) return 0;
+    const i = module.words.findIndex((w) => w.id === initialWordId);
+    return i >= 0 ? i : 0;
+  });
   const [phase, setPhase] = useState<'word' | 'reveal'>('word');
   const [explanation, setExplanation] = useState<Explanation | null>(null);
   const [regenerating, setRegenerating] = useState(false);
@@ -722,7 +728,7 @@ function PracticeStage({
       // Only fall back to Gemini for the few words that couldn't get a
       // locally-built exercise (e.g. Learn stage failed offline).
       const missing = wordsNeedingAiFallback(dbWords);
-      if (missing.length > 0) {
+      if (ENABLE_AI_EXERCISE_FALLBACK && missing.length > 0) {
         try {
           const memory = await buildMemorySnapshot();
           const res = await exerciseGenMutation.mutateAsync({
@@ -828,8 +834,13 @@ function PracticeStage({
       <View style={[styles.exerciseCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
         <Text style={[styles.exerciseTypeLabel, { color: theme.primary }]}>{exerciseTypeLabel(current.type)}</Text>
         <Text style={[styles.exercisePrompt, { color: theme.text }]}>{current.prompt}</Text>
+        {(current.type === 'listen-choose' || current.type === 'listen-type') && (
+          <View style={{ alignItems: 'center' }}>
+            <SpeakButton text={current.word} id={`listen-${current.id}`} size={28} />
+          </View>
+        )}
 
-        {(current.type === 'choose-meaning' || current.type === 'match') && current.options && (
+        {(current.type === 'choose-meaning' || current.type === 'match' || current.type === 'listen-choose' || current.type === 'spelling') && current.options && (
           <View style={styles.optionsWrap}>
             {current.options.map((opt) => {
               const isSelected = selected === opt;
@@ -855,11 +866,11 @@ function PracticeStage({
           </View>
         )}
 
-        {current.type === 'fill-blank' && (
+        {(current.type === 'fill-blank' || current.type === 'listen-type') && (
           <View style={{ gap: 12 }}>
             <TextInput
               style={[styles.textInput, { color: theme.text, borderColor: feedback ? (feedback === 'correct' ? theme.success : theme.danger) : theme.border }]}
-              placeholder="اكتب الكلمة المفقودة..."
+              placeholder={current.type === 'listen-type' ? 'اكتب ما تسمعه...' : 'اكتب الكلمة المفقودة...'}
               placeholderTextColor={theme.muted}
               value={textAnswer}
               onChangeText={setTextAnswer}
@@ -925,10 +936,17 @@ function PracticeStage({
   );
 }
 
+// The AI fallback produces fill-blank / reorder questions, which are hidden now.
+// Enable again together with the classic mode.
+const ENABLE_AI_EXERCISE_FALLBACK = false;
+
 function exerciseTypeLabel(type: PracticeExercise['type']): string {
   switch (type) {
     case 'choose-meaning': return 'اختر المعنى الصحيح';
     case 'match': return 'اختر الكلمة الصحيحة';
+    case 'listen-choose': return 'استمع واختر المعنى';
+    case 'spelling': return 'اختر الكتابة الصحيحة';
+    case 'listen-type': return 'استمع واكتب الكلمة';
     case 'fill-blank': return 'أكمل الفراغ';
     case 'reorder': return 'رتّب الجملة';
   }
