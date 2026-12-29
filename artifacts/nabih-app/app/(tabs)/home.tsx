@@ -211,6 +211,14 @@ export default function HomeScreen() {
               <Text style={[styles.quickSub, { color: theme.textSecondary }]}>محادثة مجانية</Text>
             </Pressable>
           </View>
+          <Pressable
+            style={[styles.quickCard, { flex: 0, backgroundColor: theme.surface, borderColor: theme.border }]}
+            onPress={() => router.push('/word-order')}
+          >
+            <Feather name="shuffle" size={22} color={theme.primary} />
+            <Text style={[styles.quickLabel, { color: theme.text }]}>رتّب الجملة</Text>
+            <Text style={[styles.quickSub, { color: theme.textSecondary }]}>جمل من كلماتك</Text>
+          </Pressable>
         </View>
       </ScrollView>
     </View>
