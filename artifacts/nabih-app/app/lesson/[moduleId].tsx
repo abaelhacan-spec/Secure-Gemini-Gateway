@@ -541,7 +541,13 @@ function LearnStage({
       <Text style={[styles.stageCounter, { color: theme.textSecondary }]}>
         كلمة {currentIndex + 1} من {module.words.length}
       </Text>
-      <Pressable onPress={handleReveal} style={styles.cardContainer}>
+      <Pressable
+        onPress={handleReveal}
+        // بعد القلب لا تلتقط البطاقة اللمس، فيعمل الضغط المطوّل للنسخ على النصوص
+        disabled={phase !== 'word'}
+        accessible={phase === 'word'}
+        style={styles.cardContainer}
+      >
         <Animated.View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }, phase === 'word' ? {} : flipStyle]}>
           {phase === 'word' ? (
             <View style={styles.cardFront}>
