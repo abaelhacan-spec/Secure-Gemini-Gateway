@@ -9,22 +9,32 @@ workflows:
       node: 20.18.0
 
     scripts:
-      - name: Setup pnpm
+      - name: Install pnpm directly
         script: |
           set -e
-          npm install -g pnpm@9.15.9
-          pnpm --version
+          npm install -g pnpm@9.15.9 --force
+
+          PNPM_CLI="$(npm root -g)/pnpm/bin/pnpm.cjs"
+
+          if [ ! -f "$PNPM_CLI" ]; then
+            echo "pnpm executable not found"
+            exit 1
+          fi
+
+          node "$PNPM_CLI" --version
 
       - name: Install dependencies
         script: |
           set -e
-          pnpm install --frozen-lockfile
+          PNPM_CLI="$(npm root -g)/pnpm/bin/pnpm.cjs"
+          node "$PNPM_CLI" install --frozen-lockfile
 
       - name: Generate Android project
         script: |
           set -e
           cd artifacts/nabih-app
-          CI=1 pnpm exec expo prebuild --platform android
+          PNPM_CLI="$(npm root -g)/pnpm/bin/pnpm.cjs"
+          CI=1 node "$PNPM_CLI" exec expo prebuild --platform android
 
       - name: Configure Android SDK
         script: |
