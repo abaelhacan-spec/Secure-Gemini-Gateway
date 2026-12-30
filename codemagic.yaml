@@ -12,8 +12,7 @@ workflows:
       - name: Setup pnpm
         script: |
           set -e
-          corepack enable
-          corepack prepare pnpm@9.15.9 --activate
+          npm install -g pnpm@9.15.9
           pnpm --version
 
       - name: Install dependencies
@@ -29,6 +28,7 @@ workflows:
 
       - name: Configure Android SDK
         script: |
+          set -e
           cd artifacts/nabih-app
           echo "sdk.dir=$ANDROID_SDK_ROOT" > android/local.properties
 
