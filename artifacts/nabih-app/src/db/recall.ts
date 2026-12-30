@@ -334,13 +334,33 @@ export async function mergeRecallBackupData(data: Partial<RecallBackupData>): Pr
       if (!r || typeof r.word_key !== 'string' || typeof r.word !== 'string'
         || typeof r.contexts !== 'string' || typeof r.card_json !== 'string'
         || typeof r.due_at !== 'string' || typeof r.created_at !== 'string') continue;
-      await db.runAsync(
-        `INSERT OR IGNORE INTO recall_cards
-          (word_key, word, word_id, meaning, contexts, card_json, due_at, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        [r.word_key, r.word, typeof r.word_id === 'string' ? r.word_id : null,
-          typeof r.meaning === 'string' ? r.meaning : null, r.contexts, r.card_json, r.due_at, r.created_at]
+      const local = await db.getFirstAsync<{ card_json: string }>(
+        'SELECT card_json FROM recall_cards WHERE word_key = ?', [r.word_key]
       );
+      let useIncoming = !local;
+      if (local) {
+        try {
+          const localCard = JSON.parse(local.card_json);
+          const incomingCard = JSON.parse(r.card_json);
+          const localReview = Date.parse(String(localCard.last_review ?? ''));
+          const incomingReview = Date.parse(String(incomingCard.last_review ?? ''));
+          useIncoming = Number.isFinite(incomingReview) && (!Number.isFinite(localReview) || incomingReview > localReview);
+        } catch { useIncoming = false; }
+      }
+      if (useIncoming) {
+        await db.runAsync(
+          `INSERT OR REPLACE INTO recall_cards
+            (word_key, word, word_id, meaning, contexts, card_json, due_at, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [r.word_key, r.word, typeof r.word_id === 'string' ? r.word_id : null,
+            typeof r.meaning === 'string' ? r.meaning : null, r.contexts, r.card_json, r.due_at, r.created_at]
+        );
+      } else {
+        await db.runAsync(
+          'UPDATE recall_cards SET word_id = COALESCE(word_id, ?), meaning = COALESCE(meaning, ?) WHERE word_key = ?',
+          [typeof r.word_id === 'string' ? r.word_id : null, typeof r.meaning === 'string' ? r.meaning : null, r.word_key]
+        );
+      }
     }
     for (const r of Array.isArray(data.logs) ? data.logs : []) {
       if (!r || typeof r.id !== 'string' || typeof r.word_key !== 'string'
@@ -353,11 +373,16 @@ export async function mergeRecallBackupData(data: Partial<RecallBackupData>): Pr
     for (const r of Array.isArray(data.examples) ? data.examples : []) {
       if (!r || typeof r.word_key !== 'string' || typeof r.examples !== 'string'
         || typeof r.example_translations !== 'string' || typeof r.updated_at !== 'string') continue;
-      await db.runAsync(
-        `INSERT OR IGNORE INTO recall_examples (word_key, examples, example_translations, updated_at)
-         VALUES (?, ?, ?, ?)`,
-        [r.word_key, r.examples, r.example_translations, r.updated_at]
+      const local = await db.getFirstAsync<{ updated_at: string }>(
+        'SELECT updated_at FROM recall_examples WHERE word_key = ?', [r.word_key]
       );
+      if (!local || Date.parse(r.updated_at) > Date.parse(local.updated_at)) {
+        await db.runAsync(
+          `INSERT OR REPLACE INTO recall_examples (word_key, examples, example_translations, updated_at)
+           VALUES (?, ?, ?, ?)`,
+          [r.word_key, r.examples, r.example_translations, r.updated_at]
+        );
+      }
     }
   });
 }
