@@ -3,7 +3,7 @@ workflows:
   nabih-android-apk:
     name: Nabih - Android APK
     max_build_duration: 90
-    instance_type: linux
+    instance_type: instance_type: mac_mini_m2
 
     working_directory: artifacts/nabih-app
 
