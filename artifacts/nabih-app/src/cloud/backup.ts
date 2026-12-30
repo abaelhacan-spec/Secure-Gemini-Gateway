@@ -177,8 +177,25 @@ export async function backupToCloud(): Promise<BackupSummary> {
     for (const row of recallGroups[collectionName]) {
       const rowId = recallDocId(collectionName, row);
       const rowRef = doc(firestore, 'users', user.uid, 'recall', collectionName, 'items', rowId);
-      // Local state is authoritative for a row with the same primary key.
-      recallBatch.set(rowRef, row);
+      const cloudRow = (await getDoc(rowRef)).data() as Record<string, unknown> | undefined;
+      let selected = row;
+      if (cloudRow) {
+        if (collectionName === 'recall_cards') {
+          // FSRS card progress is determined by the most recent review timestamp.
+          const localCard = (() => { try { return JSON.parse(String(row.card_json)); } catch { return {}; } })();
+          const cloudCard = (() => { try { return JSON.parse(String(cloudRow.card_json)); } catch { return {}; } })();
+          const localReview = Date.parse(String(localCard.last_review ?? ''));
+          const cloudReview = Date.parse(String(cloudCard.last_review ?? ''));
+          if (Number.isFinite(cloudReview) && (!Number.isFinite(localReview) || cloudReview > localReview)) selected = cloudRow;
+        } else if (collectionName === 'recall_examples') {
+          const localUpdated = Date.parse(String(row.updated_at ?? ''));
+          const cloudUpdated = Date.parse(String(cloudRow.updated_at ?? ''));
+          if (Number.isFinite(cloudUpdated) && (!Number.isFinite(localUpdated) || cloudUpdated > localUpdated)) selected = cloudRow;
+        } else {
+          selected = { ...cloudRow, ...row };
+        }
+      }
+      recallBatch.set(rowRef, selected);
       if (++recallOps >= 400) {
         await recallBatch.commit();
         recallBatch = writeBatch(firestore);
