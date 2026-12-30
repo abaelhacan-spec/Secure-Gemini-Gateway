@@ -3,7 +3,7 @@ workflows:
   nabih-android-apk:
     name: Nabih - Android APK
     max_build_duration: 90
-    instance_type: instance_type: mac_mini_m2
+    instance_type: mac_mini_m2
 
     working_directory: artifacts/nabih-app
 
@@ -44,5 +44,3 @@ workflows:
 
     artifacts:
       - artifacts/nabih-app/android/app/build/outputs/apk/debug/*.apk
-
- 
