@@ -45,8 +45,4 @@ workflows:
     artifacts:
       - artifacts/nabih-app/android/app/build/outputs/apk/debug/*.apk
 
-    publishing:
-      email:
-        notify:
-          success: true
-          failure: true
+ 
