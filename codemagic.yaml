@@ -5,40 +5,37 @@ workflows:
     max_build_duration: 90
     instance_type: mac_mini_m2
 
-    working_directory: artifacts/nabih-app
-
     environment:
       node: 20.18.0
 
     scripts:
-      - name: Install dependencies
+      - name: Setup pnpm
         script: |
           set -e
           corepack enable
+          corepack prepare pnpm@9.15.9 --activate
+          pnpm --version
 
-          if [ -f pnpm-lock.yaml ]; then
-            corepack pnpm install --frozen-lockfile
-          elif [ -f yarn.lock ]; then
-            corepack yarn install --frozen-lockfile
-          elif [ -f package-lock.json ]; then
-            npm ci
-          else
-            npm install
-          fi
+      - name: Install dependencies
+        script: |
+          set -e
+          pnpm install --frozen-lockfile
 
       - name: Generate Android project
         script: |
           set -e
-          CI=1 npx expo prebuild --platform android
+          cd artifacts/nabih-app
+          CI=1 pnpm exec expo prebuild --platform android
 
       - name: Configure Android SDK
         script: |
+          cd artifacts/nabih-app
           echo "sdk.dir=$ANDROID_SDK_ROOT" > android/local.properties
 
       - name: Build APK
         script: |
           set -e
-          cd android
+          cd artifacts/nabih-app/android
           chmod +x gradlew
           ./gradlew assembleDebug
 
