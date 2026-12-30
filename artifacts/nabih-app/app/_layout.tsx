@@ -52,6 +52,10 @@ function RootLayoutNav() {
         options={{ presentation: 'modal', headerShown: false }}
       />
       <Stack.Screen
+        name="picture-game"
+        options={{ presentation: 'modal', headerShown: false }}
+      />
+      <Stack.Screen
         name="word-order"
         options={{ presentation: 'modal', headerShown: false }}
       />
