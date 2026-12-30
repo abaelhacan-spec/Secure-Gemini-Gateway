@@ -7,6 +7,7 @@ import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import colors from '@/constants/colors';
+import { CloudflareKeyField } from '@/components/CloudflareKeyField';
 import { useApp } from '@/src/context/AppContext';
 import type { BackupSummary } from '@/src/cloud/backup';
 import { getGeminiApiKey, setGeminiApiKey, clearGeminiApiKey } from '@/lib/ai/apiKey';
@@ -325,6 +326,7 @@ export default function SettingsScreen() {
             {cloudBusy === 'restore' ? 'جارٍ الاستعادة...' : 'استعادة من السحابة'}
           </Text>
         </Pressable>
+        <CloudflareKeyField />
       </ScrollView>
     </KeyboardAvoidingView>
   );
