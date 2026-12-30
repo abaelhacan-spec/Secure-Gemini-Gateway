@@ -304,3 +304,60 @@ export function formatRecallInterval(due: Date, now = new Date()): string {
   const months = Math.round(days / 30);
   return months === 1 ? 'شهر' : months === 2 ? 'شهران' : `${months} أشهر`;
 }
+
+// ─── Cloud backup / restore ──────────────────────────────────────────────────
+
+export interface RecallBackupData {
+  cards: Array<{ word_key: string; word: string; word_id: string | null; meaning: string | null; contexts: string; card_json: string; due_at: string; created_at: string }>;
+  logs: Array<{ id: string; word_key: string; rating: number; reviewed_at: string }>;
+  examples: Array<{ word_key: string; examples: string; example_translations: string; updated_at: string }>;
+}
+
+/** Export the complete Recall state without changing local data. */
+export async function exportRecallBackupData(): Promise<RecallBackupData> {
+  await ensureRecallSchema();
+  const db = getDb();
+  const [cards, logs, examples] = await Promise.all([
+    db.getAllAsync<RecallBackupData['cards'][number]>('SELECT word_key, word, word_id, meaning, contexts, card_json, due_at, created_at FROM recall_cards'),
+    db.getAllAsync<RecallBackupData['logs'][number]>('SELECT id, word_key, rating, reviewed_at FROM recall_logs'),
+    db.getAllAsync<RecallBackupData['examples'][number]>('SELECT word_key, examples, example_translations, updated_at FROM recall_examples'),
+  ]);
+  return { cards, logs, examples };
+}
+
+/** Merge a cloud snapshot into SQLite. Existing local rows always win conflicts. */
+export async function mergeRecallBackupData(data: Partial<RecallBackupData>): Promise<void> {
+  await ensureRecallSchema();
+  const db = getDb();
+  await db.withTransactionAsync(async () => {
+    for (const r of Array.isArray(data.cards) ? data.cards : []) {
+      if (!r || typeof r.word_key !== 'string' || typeof r.word !== 'string'
+        || typeof r.contexts !== 'string' || typeof r.card_json !== 'string'
+        || typeof r.due_at !== 'string' || typeof r.created_at !== 'string') continue;
+      await db.runAsync(
+        `INSERT OR IGNORE INTO recall_cards
+          (word_key, word, word_id, meaning, contexts, card_json, due_at, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        [r.word_key, r.word, typeof r.word_id === 'string' ? r.word_id : null,
+          typeof r.meaning === 'string' ? r.meaning : null, r.contexts, r.card_json, r.due_at, r.created_at]
+      );
+    }
+    for (const r of Array.isArray(data.logs) ? data.logs : []) {
+      if (!r || typeof r.id !== 'string' || typeof r.word_key !== 'string'
+        || !Number.isInteger(r.rating) || typeof r.reviewed_at !== 'string') continue;
+      await db.runAsync(
+        'INSERT OR IGNORE INTO recall_logs (id, word_key, rating, reviewed_at) VALUES (?, ?, ?, ?)',
+        [r.id, r.word_key, r.rating, r.reviewed_at]
+      );
+    }
+    for (const r of Array.isArray(data.examples) ? data.examples : []) {
+      if (!r || typeof r.word_key !== 'string' || typeof r.examples !== 'string'
+        || typeof r.example_translations !== 'string' || typeof r.updated_at !== 'string') continue;
+      await db.runAsync(
+        `INSERT OR IGNORE INTO recall_examples (word_key, examples, example_translations, updated_at)
+         VALUES (?, ?, ?, ?)`,
+        [r.word_key, r.examples, r.example_translations, r.updated_at]
+      );
+    }
+  });
+}
