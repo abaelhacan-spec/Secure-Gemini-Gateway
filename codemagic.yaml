@@ -1,0 +1,52 @@
+
+workflows:
+  nabih-android-apk:
+    name: Nabih - Android APK
+    max_build_duration: 90
+    instance_type: linux_x2
+
+    working_directory: artifacts/nabih-app
+
+    environment:
+      node: 20.18.0
+
+    scripts:
+      - name: Install dependencies
+        script: |
+          set -e
+          corepack enable
+
+          if [ -f pnpm-lock.yaml ]; then
+            corepack pnpm install --frozen-lockfile
+          elif [ -f yarn.lock ]; then
+            corepack yarn install --frozen-lockfile
+          elif [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
+
+      - name: Generate Android project
+        script: |
+          set -e
+          CI=1 npx expo prebuild --platform android
+
+      - name: Configure Android SDK
+        script: |
+          echo "sdk.dir=$ANDROID_SDK_ROOT" > android/local.properties
+
+      - name: Build APK
+        script: |
+          set -e
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+    artifacts:
+      - artifacts/nabih-app/android/app/build/outputs/apk/debug/*.apk
+
+    publishing:
+      email:
+        notify:
+          success: true
+          failure: true
