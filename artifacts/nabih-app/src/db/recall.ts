@@ -33,7 +33,7 @@ export interface RecallEntry {
 
 let schemaPromise: Promise<void> | null = null;
 
-function ensureSchema(): Promise<void> {
+export function ensureRecallSchema(): Promise<void> {
   if (!schemaPromise) {
     schemaPromise = getDb()
       .execAsync(`
@@ -121,7 +121,7 @@ export async function enrollRecallWord(input: {
   context?: string | null;
 }): Promise<void> {
   try {
-    await ensureSchema();
+    await ensureRecallSchema();
     const db = getDb();
     const key = recallWordKey(input.word);
     if (!key) return;
@@ -162,7 +162,7 @@ export async function enrollRecallWord(input: {
 // ─── Queries ──────────────────────────────────────────────────────────────────
 
 export async function getDueRecallEntries(limit = 30): Promise<RecallEntry[]> {
-  await ensureSchema();
+  await ensureRecallSchema();
   const rows = await getDb().getAllAsync<Row>(
     'SELECT * FROM recall_cards WHERE due_at <= ? ORDER BY due_at ASC LIMIT ?',
     [new Date().toISOString(), limit]
@@ -173,7 +173,7 @@ export async function getDueRecallEntries(limit = 30): Promise<RecallEntry[]> {
 /** Enrolls words finished in lessons that have no Recall card yet (for example
  * those learned before Recall existed). Existing cards are left untouched. */
 export async function syncLearnedWords(): Promise<void> {
-  await ensureSchema();
+  await ensureRecallSchema();
   const rows = await getDb().getAllAsync<{
     id: string; word: string; arabic_translation: string | null; module_id: string;
   }>(
@@ -195,7 +195,7 @@ export interface RecallStats {
 }
 
 export async function getRecallStats(): Promise<RecallStats> {
-  await ensureSchema();
+  await ensureRecallSchema();
   const db = getDb();
   const due = await db.getFirstAsync<{ c: number }>(
     'SELECT COUNT(*) AS c FROM recall_cards WHERE due_at <= ?',
@@ -238,7 +238,7 @@ function parseStringArray(json: string | null): string[] {
 }
 
 export async function getRecallExamples(wordKey: string): Promise<RecallExamples | null> {
-  await ensureSchema();
+  await ensureRecallSchema();
   const row = await getDb().getFirstAsync<{ examples: string; example_translations: string }>(
     'SELECT examples, example_translations FROM recall_examples WHERE word_key = ?',
     [wordKey]
@@ -250,7 +250,7 @@ export async function getRecallExamples(wordKey: string): Promise<RecallExamples
 }
 
 export async function saveRecallExamples(wordKey: string, data: RecallExamples): Promise<void> {
-  await ensureSchema();
+  await ensureRecallSchema();
   await getDb().runAsync(
     `INSERT OR REPLACE INTO recall_examples (word_key, examples, example_translations, updated_at)
      VALUES (?, ?, ?, ?)`,
@@ -276,7 +276,7 @@ export async function reviewRecallEntry(
   entry: RecallEntry,
   grade: RecallGrade
 ): Promise<{ card: Card; dueAt: string }> {
-  await ensureSchema();
+  await ensureRecallSchema();
   const db = getDb();
   const now = new Date();
   const { card } = scheduler.next(entry.card, now, grade);
