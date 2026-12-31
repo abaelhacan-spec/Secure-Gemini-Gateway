@@ -35,12 +35,12 @@ workflows:
           cd artifacts/nabih-app
           echo "sdk.dir=$ANDROID_SDK_ROOT" > android/local.properties
 
-      - name: Build APK
+      - name: Build APK (Release)
         script: |
           set -e
           cd artifacts/nabih-app/android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleRelease
 
     artifacts:
-      - artifacts/nabih-app/android/app/build/outputs/apk/debug/*.apk
+      - artifacts/nabih-app/android/app/build/outputs/apk/release/*.apk
