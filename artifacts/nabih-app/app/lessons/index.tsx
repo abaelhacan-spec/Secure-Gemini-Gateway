@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, Pressable, FlatList, useColorScheme, ActivityIndicator,
 } from 'react-native';
@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import colors from '@/constants/colors';
-import { getLessonsWithStatus, TOTAL_LESSONS, type LessonStatus } from '@/src/db/lessons';
+import { getCurrentLessonNumber, getLessonsWithStatus, TOTAL_LESSONS, type LessonStatus } from '@/src/db/lessons';
 
 export default function LessonsScreen() {
   const insets = useSafeAreaInsets();
@@ -15,10 +15,16 @@ export default function LessonsScreen() {
   const theme = colorScheme === 'dark' ? colors.dark : colors.light;
 
   const [lessons, setLessons] = useState<LessonStatus[] | null>(null);
+  const [currentLessonIndex, setCurrentLessonIndex] = useState<number | null>(null);
+  const listRef = useRef<FlatList<LessonStatus>>(null);
 
   const load = useCallback(async () => {
-    const statuses = await getLessonsWithStatus();
+    const [statuses, currentLesson] = await Promise.all([
+      getLessonsWithStatus(),
+      getCurrentLessonNumber(),
+    ]);
     setLessons(statuses);
+    setCurrentLessonIndex(Math.max(0, Math.min(statuses.length - 1, currentLesson - 1)));
   }, []);
 
   useEffect(() => {
@@ -62,9 +68,34 @@ export default function LessonsScreen() {
         </View>
       ) : (
         <FlatList
+          ref={listRef}
           data={lessons}
           keyExtractor={(item) => item.id}
           contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 24, gap: 10 }}
+          onContentSizeChange={() => {
+            if (currentLessonIndex !== null) {
+              requestAnimationFrame(() => {
+                listRef.current?.scrollToIndex({
+                  index: currentLessonIndex,
+                  animated: false,
+                  viewPosition: 0.45,
+                });
+              });
+            }
+          }}
+          onScrollToIndexFailed={({ index, averageItemLength }) => {
+            listRef.current?.scrollToOffset({
+              offset: Math.max(0, averageItemLength * index),
+              animated: false,
+            });
+            requestAnimationFrame(() => {
+              listRef.current?.scrollToIndex({
+                index,
+                animated: false,
+                viewPosition: 0.45,
+              });
+            });
+          }}
           renderItem={({ item }) => (
             <LessonRow lesson={item} theme={theme} onPress={() => handleOpenLesson(item)} />
           )}

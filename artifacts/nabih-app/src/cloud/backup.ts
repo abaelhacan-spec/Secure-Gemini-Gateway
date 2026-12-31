@@ -31,9 +31,23 @@ import {
 import { getDb, getUserProfile, updateUserProfile } from '@/src/db/database';
 import { exportLessonProgress, mergeLessonProgress } from '@/src/db/lessons';
 import { addFavorite, getFavorites } from '@/src/db/favorites';
+import { exportRecallBackupData, mergeRecallBackupData, type RecallBackupData } from '@/src/db/recall';
 import { GOOGLE_WEB_CLIENT_ID, getFirebase, isCloudConfigured } from './firebase';
 
-const BACKUP_VERSION = 1;
+const BACKUP_VERSION = 2;
+
+const RECALL_COLLECTIONS = ['recall_cards', 'recall_logs', 'recall_examples'] as const;
+type RecallCollection = typeof RECALL_COLLECTIONS[number];
+
+function recallDocId(collectionName: RecallCollection, row: Record<string, unknown>): string {
+  const key = collectionName === 'recall_logs' ? row.id : row.word_key;
+  return encodeURIComponent(String(key));
+}
+
+function isRecallCollection(value: string): value is RecallCollection {
+  return (RECALL_COLLECTIONS as readonly string[]).includes(value);
+}
+
 
 export class CloudCancelledError extends Error {
   constructor() { super('cancelled'); }
@@ -150,6 +164,47 @@ export async function backupToCloud(): Promise<BackupSummary> {
   const localProfile = { streakDays: profile?.streakDays ?? 0, lastSessionDate: profile?.lastSessionDate ?? null };
   const words = await readLocalWords();
 
+  // Recall: keep each row in its own document to avoid Firestore's 1 MB limit.
+  const recall = await exportRecallBackupData();
+  const recallGroups: Record<RecallCollection, Record<string, unknown>[]> = {
+    recall_cards: recall.cards,
+    recall_logs: recall.logs,
+    recall_examples: recall.examples,
+  };
+  let recallBatch = writeBatch(firestore);
+  let recallOps = 0;
+  for (const collectionName of RECALL_COLLECTIONS) {
+    for (const row of recallGroups[collectionName]) {
+      const rowId = recallDocId(collectionName, row);
+      const rowRef = doc(firestore, 'users', user.uid, 'recall', collectionName, 'items', rowId);
+      const cloudRow = (await getDoc(rowRef)).data() as Record<string, unknown> | undefined;
+      let selected = row;
+      if (cloudRow) {
+        if (collectionName === 'recall_cards') {
+          // FSRS card progress is determined by the most recent review timestamp.
+          const localCard = (() => { try { return JSON.parse(String(row.card_json)); } catch { return {}; } })();
+          const cloudCard = (() => { try { return JSON.parse(String(cloudRow.card_json)); } catch { return {}; } })();
+          const localReview = Date.parse(String(localCard.last_review ?? ''));
+          const cloudReview = Date.parse(String(cloudCard.last_review ?? ''));
+          if (Number.isFinite(cloudReview) && (!Number.isFinite(localReview) || cloudReview > localReview)) selected = cloudRow;
+        } else if (collectionName === 'recall_examples') {
+          const localUpdated = Date.parse(String(row.updated_at ?? ''));
+          const cloudUpdated = Date.parse(String(cloudRow.updated_at ?? ''));
+          if (Number.isFinite(cloudUpdated) && (!Number.isFinite(localUpdated) || cloudUpdated > localUpdated)) selected = cloudRow;
+        } else {
+          selected = { ...cloudRow, ...row };
+        }
+      }
+      recallBatch.set(rowRef, selected);
+      if (++recallOps >= 400) {
+        await recallBatch.commit();
+        recallBatch = writeBatch(firestore);
+        recallOps = 0;
+      }
+    }
+  }
+  if (recallOps > 0) await recallBatch.commit();
+
   // 3) Union for days / lessons, most recent side for the streak.
   const days = Array.from(new Set([
     ...progress.usageDays,
@@ -255,6 +310,18 @@ export async function restoreFromCloud(): Promise<BackupSummary | null> {
       if (res.changes > 0) restoredWords++;
     }
   }
+
+  // Recall: restore cards, review history, and Recall-only examples.
+  // The SQLite merge uses INSERT OR IGNORE, so existing local rows are preserved.
+  const recallRows: Partial<RecallBackupData> = { cards: [], logs: [], examples: [] };
+  for (const collectionName of RECALL_COLLECTIONS) {
+    const snap = await getDocs(collection(firestore, 'users', user.uid, 'recall', collectionName, 'items'));
+    const rows = snap.docs.map((d) => d.data());
+    if (collectionName === 'recall_cards') recallRows.cards = rows as RecallBackupData['cards'];
+    else if (collectionName === 'recall_logs') recallRows.logs = rows as RecallBackupData['logs'];
+    else recallRows.examples = rows as RecallBackupData['examples'];
+  }
+  await mergeRecallBackupData(recallRows);
 
   // Favorites: only adds. The word row itself comes from the lesson or the cache above.
   for (const fav of cleanFavorites(meta.favorites)) await addFavorite(fav.id, fav.w, fav.m, fav.at);
