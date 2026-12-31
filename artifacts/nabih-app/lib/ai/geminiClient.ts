@@ -287,3 +287,23 @@ export async function evaluateExam(
   if (!result) throw new AIUnavailableError(FALLBACKS.examEvaluate);
   return result;
 }
+
+/** أسئلة حرة حول كلمة من الدرس (منفصلة عن دردشة التحدث بالإنجليزية). */
+export async function askAboutWord(
+  word: string,
+  meaning: string,
+  history: { q: string; a: string }[],
+  question: string
+): Promise<string> {
+  const past = history.slice(-4).map((h) => `Q: ${h.q}\nA: ${h.a}`).join('\n');
+  const prompt = `You are Nabih, an English teacher for an Arabic-speaking beginner.
+The learner is studying the word "${word}" (${meaning}).
+Answer the question about this word or anything related to learning it (grammar, usage, synonyms, forms).
+Answer in clear, short Arabic (under 90 words), with simple English examples on their own lines. No markdown.
+If unsure about a fact, say so.
+${past ? `Previous turns:\n${past}\n` : ''}Question: ${question}
+Return JSON: {"answer": "..."}`;
+  const result = await generateJSON<{ answer?: string }>(prompt);
+  if (!result?.answer) throw new Error('لم يصل جواب واضح. حاول مرة أخرى.');
+  return result.answer;
+}
