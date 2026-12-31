@@ -11,6 +11,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Feather } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import colors from '@/constants/colors';
+import { AskWordSheet } from '@/components/AskWordSheet';
 import { SpeakButton } from '@/components/SpeakButton';
 import { getModuleById, type SeedWord, type Module } from '@/src/db/seed';
 import {
@@ -662,6 +663,14 @@ function LearnStage({
           )}
         </Animated.View>
       </Pressable>
+
+      {phase !== 'word' && !!currentWord && !!explanation && (
+        <AskWordSheet
+          key={currentWord.id}
+          word={currentWord.word}
+          meaning={explanation.arabicTranslation ?? ''}
+        />
+      )}
 
       {!!regenNotice && (
         <View style={[styles.regenNotice, { backgroundColor: theme.warningSoft, borderColor: theme.warning }]}>
