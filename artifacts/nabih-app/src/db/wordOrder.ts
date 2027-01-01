@@ -48,7 +48,7 @@ export async function saveState(s: State): Promise<void> {
 
 export async function loadLearnedWords(): Promise<Set<string>> {
   const rows = await getDb().getAllAsync<{ word: string }>(
-    "SELECT word FROM words WHERE definition IS NOT NULL OR lifecycle_stage != 'new'"
+    "SELECT word FROM words WHERE lifecycle_stage != 'new'"
   );
   return new Set(rows.map((r) => r.word.toLowerCase()));
 }
