@@ -288,22 +288,17 @@ export async function evaluateExam(
   return result;
 }
 
-/** أسئلة حرة حول كلمة من الدرس (منفصلة عن دردشة التحدث بالإنجليزية). */
-export async function askAboutWord(
-  word: string,
-  meaning: string,
-  history: { q: string; a: string }[],
-  question: string
-): Promise<string> {
-  const past = history.slice(-4).map((h) => `Q: ${h.q}\nA: ${h.a}`).join('\n');
-  const prompt = `You are Nabih, an English teacher for an Arabic-speaking beginner.
-The learner is studying the word "${word}" (${meaning}).
-Answer the question about this word or anything related to learning it (grammar, usage, synonyms, forms).
-Answer in clear, short Arabic (under 90 words), with simple English examples on their own lines. No markdown.
-If unsure about a fact, say so.
-${past ? `Previous turns:\n${past}\n` : ''}Question: ${question}
-Return JSON: {"answer": "..."}`;
-  const result = await generateJSON<{ answer?: string }>(prompt);
-  if (!result?.answer) throw new Error('لم يصل جواب واضح. حاول مرة أخرى.');
-  return result.answer;
+/** يختار كلمة يمكن رسمها من كلمات المتعلم ويكتب وصف صورتها. */
+export async function pickPictureWord(words: string[]): Promise<{ word: string; prompt: string }> {
+  const res = await generateJSON<{ word?: string; prompt?: string }>(
+    `From this list pick ONE concrete object that is unmistakable in a picture: ${words.join(', ')}.
+Write an image prompt showing only that object, large and centered, plain background, simple flat illustration, no text.
+If no word in the list is a drawable object, return empty strings.
+Return JSON: {"word": "...", "prompt": "..."}`
+  );
+  const word = res?.word?.trim().toLowerCase() ?? '';
+  if (!word || !res?.prompt || !words.includes(word)) {
+    throw new Error('لم أجد بعد كلمة يمكن رسمها. تعلّم كلمات أكثر أو حاول مرة أخرى.');
+  }
+  return { word, prompt: res.prompt };
 }
