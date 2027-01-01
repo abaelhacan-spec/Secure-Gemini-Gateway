@@ -62,7 +62,7 @@ export default function WordOrderScreen() {
       {loading ? (
         <ActivityIndicator color={theme.primary} />
       ) : !puzzle ? (
-        <Text style={[styles.center, { color: theme.text }]}>ابدأ الدرس الأول لتظهر لك جمل من كلماتك.</Text>
+        <Text style={[styles.center, { color: theme.text }]}>أكمل درساً واحداً على الأقل لتظهر لك جمل من كلماتك.</Text>
       ) : (
         <>
           {puzzle.isReview && <Text style={[styles.center, { color: theme.primary }]}>مراجعة جملة أخطأت فيها</Text>}

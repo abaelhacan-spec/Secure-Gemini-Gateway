@@ -26,7 +26,7 @@ export default function PictureGameScreen() {
     setError('');
     try {
       const learned = [...(await loadLearnedWords())];
-      if (!learned.length) throw new Error('ابدأ الدرس الأول لتتعلم كلمات أولاً.');
+      if (!learned.length) throw new Error('أكمل درساً واحداً على الأقل لتظهر لك صور من كلماتك.');
       const fresh = learned.filter((w) => !recent.current.includes(w));
       const sample = (fresh.length ? fresh : learned).sort(() => Math.random() - 0.5).slice(0, 40);
       const { word, prompt } = await pickPictureWord(sample);
